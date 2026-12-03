@@ -7,6 +7,8 @@
  * writes only the fields it is meant to; the RSVPs are read only.
  *
  *   GET    /api/admin/suits/{suit}              cards with letter, riddle/solution (clubs), scenes (hearts)
+ *   GET    /api/admin/suits/{suit}/hint         {text}: the letters hint (hearts, diamonds, clubs)
+ *   PATCH  /api/admin/suits/{suit}/hint         {text} (empty: no hint)
  *   PATCH  /api/admin/cards/{cardId}            {letter?, riddle?, solution?}
  *   POST   /api/admin/cards/{cardId}/scenes     {text}       (numbered hearts)
  *   PATCH  /api/admin/scenes/{sceneId}          {text}
@@ -38,6 +40,30 @@ routerAdd(
     const admin = require(`${__hooks}/lib/admin.js`);
     admin.requireSuitAdmin(e, e.request.pathValue('suit'));
     return e.json(200, { cards: admin.listSuit(e.app, e.request.pathValue('suit')) });
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'GET',
+  '/api/admin/suits/{suit}/hint',
+  (e) => {
+    const admin = require(`${__hooks}/lib/admin.js`);
+    const hints = require(`${__hooks}/lib/hints.js`);
+    admin.requireSuitAdmin(e, e.request.pathValue('suit'));
+    return e.json(200, { text: hints.getHint(e.app, e.request.pathValue('suit')) });
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'PATCH',
+  '/api/admin/suits/{suit}/hint',
+  (e) => {
+    const admin = require(`${__hooks}/lib/admin.js`);
+    const hints = require(`${__hooks}/lib/hints.js`);
+    admin.requireSuitAdmin(e, e.request.pathValue('suit'));
+    return e.json(200, { text: hints.setHint(e.app, e.request.pathValue('suit'), e.requestInfo().body.text) });
   },
   $apis.requireAuth('users'),
 );

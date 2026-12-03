@@ -275,6 +275,24 @@
   color: var(--card-muted);
 }
 
+/* "Saving…", "Saved ✓" next to a field that saves by itself (empty when idle). */
+.autosave {
+  display: block;
+  min-height: 1.1em;
+  font-size: 0.75rem;
+  color: var(--card-muted);
+}
+
+.answer .autosave {
+  flex-shrink: 0;
+  min-width: 4.5rem;
+  white-space: nowrap;
+}
+
+.autosaveProblem {
+  color: var(--danger);
+}
+
 .questionNumber {
   padding: 0;
   font-size: 0.8rem;

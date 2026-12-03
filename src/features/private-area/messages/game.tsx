@@ -34,6 +34,8 @@ const en = {
     caption: 'Secret phrase',
     summary: (phrase: string, found: number, total: number) => `${phrase} — ${found} of ${total} letters found`,
     count: (found: number, total: number) => `${found}/${total} letters found`,
+    /** Before the organisers' hint, shown once every letter is found. */
+    hint: 'Hint:',
   },
   flip: {
     collected: ', collected',
@@ -204,6 +206,7 @@ export const gameMessages: Dictionary<typeof en> = {
       caption: 'Frase segreta',
       summary: (phrase, found, total) => `${phrase} — ${found} lettere trovate su ${total}`,
       count: (found, total) => `${found}/${total} lettere trovate`,
+      hint: 'Indizio:',
     },
     flip: {
       collected: ', raccolta',

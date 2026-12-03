@@ -6,10 +6,12 @@ import styles from './SecretPhrase.module.css';
 interface SecretPhraseProps {
   /** One character per letter slot, MISSING_LETTER for the ones still hidden. */
   phrase: string;
+  /** The organisers' hint, once every numbered card of the suit is collected. */
+  hint?: string | null;
 }
 
-/** The letters collected so far, with dashes for the missing ones: "-----A----". */
-export function SecretPhrase({ phrase }: SecretPhraseProps) {
+/** The letters collected so far, with dashes for the missing ones: "-----A----", and the hint at the end. */
+export function SecretPhrase({ phrase, hint }: SecretPhraseProps) {
   const t = useMessages(gameMessages).phrase;
   const slots = [...phrase];
   const found = slots.filter((char) => char !== MISSING_LETTER).length;
@@ -30,6 +32,11 @@ export function SecretPhrase({ phrase }: SecretPhraseProps) {
       <p className={styles.count} aria-hidden="true">
         {t.count(found, slots.length)}
       </p>
+      {hint && (
+        <p className={styles.hint}>
+          <span className={styles.hintLabel}>{t.hint}</span> {hint}
+        </p>
+      )}
     </figure>
   );
 }

@@ -307,6 +307,19 @@ export class PocketBaseGameRepository implements GameRepository {
     }
   }
 
+  async getLettersHint(suit: Suit): Promise<string | null> {
+    this.requireUserId();
+    try {
+      // The server sends the text only to users who completed the suit's numbered cards.
+      const data = await this.pb.send<{ hint: string | null }>(`/api/game/suits/${encodeURIComponent(suit)}/hint`, {
+        method: 'GET',
+      });
+      return data.hint || null;
+    } catch (error) {
+      throw toGameError(error);
+    }
+  }
+
   async getQuizStatus(): Promise<QuizStatus> {
     this.requireUserId();
     try {

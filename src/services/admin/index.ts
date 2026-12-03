@@ -24,6 +24,8 @@ export function createAdminRepository(): AdminRepository {
     updateAnswer: fail,
     deleteAnswer: fail,
     getPeople: fail,
+    getLettersHint: fail,
+    setLettersHint: fail,
     addPerson: fail,
     updatePerson: fail,
     deletePerson: fail,

@@ -198,6 +198,11 @@ export interface GameRepository {
   confirmPreviousSelfie(cardId: string): Promise<GuessCard>;
   /** The final guess, once all the spades are collected. */
   solveGuess(firstName: string, lastName: string): Promise<GuessResult>;
+  /**
+   * The organisers' hint of a suit with letters, once this user has collected
+   * all its numbered cards (Ace to 10); null before that, or when there is none.
+   */
+  getLettersHint(suit: Suit): Promise<string | null>;
 }
 
 export type GameErrorCode =

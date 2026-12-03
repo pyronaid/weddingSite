@@ -159,6 +159,10 @@ export interface AdminRepository {
   updateAnswer(answerId: string, changes: { text?: string; correct?: true }): Promise<AdminQuestion>;
   deleteAnswer(answerId: string): Promise<AdminQuestion>;
   getPeople(): Promise<AdminPerson[]>;
+  /** The letters hint of a suit (hearts, diamonds, clubs): '' when none. */
+  getLettersHint(suit: Suit): Promise<string>;
+  /** Stores it (empty: no hint); resolves with the text as stored. */
+  setLettersHint(suit: Suit, text: string): Promise<string>;
   addPerson(person: PersonFields): Promise<AdminPerson>;
   updatePerson(personId: string, person: PersonFields): Promise<AdminPerson>;
   /** Refused once the person was given to a player. */

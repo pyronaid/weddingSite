@@ -24,6 +24,7 @@ import { AreaLayout } from '../pages/AreaLayout';
 import pageStyles from '../pages/pages.module.css';
 import { useAuth } from '../useAuth';
 import styles from './admin.module.css';
+import { LettersHintEditor } from './LettersHintEditor';
 import { PeopleEditor } from './PeopleEditor';
 import { useAdminQuery } from './useAdminQuery';
 import { useTodoText } from './useTodoText';
@@ -199,6 +200,7 @@ function SuitSection({
         <PeopleEditor onChange={onPeopleChange} />
       ) : (
         <>
+          <LettersHintEditor suit={suit} suitName={label.toLowerCase()} />
           <p className={styles.help}>{t.legend}</p>
           <ul className={styles.cardGrid} aria-label={t.cards(label.toLowerCase())}>
             {cards.map((card) => (
