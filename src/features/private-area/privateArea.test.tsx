@@ -133,6 +133,10 @@ function createFakeGame(overrides: Partial<GameRepository> = {}): GameRepository
     uploadPhoto: vi.fn(async () => {}),
     getGallery: vi.fn(async () => ({ items: [], hasMore: false })),
     getGalleryUpdates: vi.fn(async () => []),
+    addWeddingPhoto: vi.fn(async () => {
+      throw new Error('not expected');
+    }),
+    deleteWeddingPhoto: vi.fn(async () => {}),
     getFileToken: vi.fn(async () => ({ token: 'file-token', expiresAt: Date.now() + 3_600_000 })),
     getQuizStatus: vi.fn(async () => ({ lives: 3, maxLives: 3, penalties: 0 })),
     getQuizQuestion: vi.fn(async () => ({ solved: false as const, question: quizQuestion('q1'), status: fullLives })),
@@ -1004,14 +1008,21 @@ describe('private area', () => {
     describe('gallery', () => {
       const photo = (n: number, updated: string): GalleryPhoto => ({
         id: `p${n}`,
-        suit: 'hearts',
-        rank: n,
-        scene: `Scene ${n}`,
+        challenge: { suit: 'hearts', rank: n, scene: `Scene ${n}` },
         player: `Guest${n}`,
+        own: false,
         thumbUrl: `http://pb/${n}-480.jpg`,
         largeUrl: `http://pb/${n}-1200.jpg`,
         updated,
       });
+      /** A free wedding photo: no card, no scene. */
+      const free = (n: number, updated: string, own = false): GalleryPhoto => ({
+        ...photo(n, updated),
+        id: `f${n}`,
+        challenge: null,
+        own,
+      });
+      const jpeg = (name: string) => new File([new Uint8Array(64)], name, { type: 'image/jpeg' });
 
       it('shows the photos, loads more on demand and enlarges one on click', async () => {
         const getGallery = vi
@@ -1055,6 +1066,144 @@ describe('private area', () => {
           const names = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label')?.split(',')[0]);
           expect(names).toEqual(['Scene 4', 'Scene 1', 'Scene 2']);
           expect(screen.getByText('1 new photo')).toBeInTheDocument();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('labels a free wedding photo with the name of the guest only', async () => {
+        const getGallery = vi.fn(async () => ({
+          items: [free(5, '2026-10-15 10:05'), photo(3, '2026-10-15 10:03')],
+          hasMore: false,
+        }));
+        renderArea(await loggedIn(), '/area/gallery', createFakeGame({ getGallery }));
+        const user = userEvent.setup();
+
+        const list = await screen.findByRole('list', { name: 'Photos' });
+        const tile = within(list).getByRole('button', { name: 'Photo by Guest5' });
+        // No card badge: just the name.
+        expect(tile).toHaveTextContent(/^Guest5$/);
+        expect(within(list).getByRole('button', { name: /Scene 3/ })).toHaveTextContent('3♥');
+
+        await user.click(tile);
+        const dialog = await screen.findByRole('dialog', { name: 'Photo by Guest5' });
+        expect(dialog).toHaveTextContent('Taken by Guest5');
+        expect(dialog).not.toHaveTextContent(/hearts/i);
+        // Somebody else's photo: no delete.
+        expect(within(dialog).queryByRole('button', { name: 'Delete this photo' })).not.toBeInTheDocument();
+      });
+
+      it('lets anyone add several wedding photos at once, shown at the top straight away', async () => {
+        let n = 10;
+        const addWeddingPhoto = vi.fn(async () => free(++n, `2026-10-15 11:0${n - 10}`, true));
+        const game = createFakeGame({
+          getGallery: vi.fn(async () => ({ items: [photo(2, '2026-10-15 10:02')], hasMore: false })),
+          addWeddingPhoto,
+        });
+        renderArea(await loggedIn(), '/area/gallery', game);
+        const user = userEvent.setup();
+
+        await user.click(await screen.findByRole('button', { name: /add your photos/i }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add your wedding photos' });
+        const upload = within(dialog).getByRole('button', { name: 'Upload photo' });
+        expect(upload).toBeDisabled();
+
+        await user.upload(within(dialog).getByLabelText('Take or choose photos'), [jpeg('a.jpg'), jpeg('b.jpg')]);
+        expect(within(dialog).getByRole('list', { name: '2 photos selected' })).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Upload 2 photos' }));
+
+        expect(await within(dialog).findByText('2 photos added! 🎉')).toBeInTheDocument();
+        expect(addWeddingPhoto).toHaveBeenCalledTimes(2);
+        await user.click(within(dialog).getByRole('button', { name: /close/i }));
+        const names = within(screen.getByRole('list', { name: 'Photos' }))
+          .getAllByRole('button')
+          .map((b) => b.getAttribute('aria-label')?.split(',')[0]);
+        expect(names).toEqual(['Photo by Guest12', 'Photo by Guest11', 'Scene 2']);
+      });
+
+      it('adds the photos it can and says why the others were not added', async () => {
+        const addWeddingPhoto = vi
+          .fn<GameRepository['addWeddingPhoto']>()
+          .mockResolvedValueOnce(free(1, '2026-10-15 11:01', true))
+          .mockRejectedValueOnce(
+            new GameError('rejected', 'You have already added 50 photos: delete one to add another.'),
+          );
+        renderArea(await loggedIn(), '/area/gallery', createFakeGame({ addWeddingPhoto }));
+        const user = userEvent.setup();
+
+        await user.click(await screen.findByRole('button', { name: /add your photos/i }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add your wedding photos' });
+        await user.upload(within(dialog).getByLabelText('Take or choose photos'), [jpeg('a.jpg'), jpeg('b.jpg')]);
+        await user.click(within(dialog).getByRole('button', { name: 'Upload 2 photos' }));
+
+        const result = await within(dialog).findByRole('status');
+        expect(result).toHaveTextContent('Photo added! 🎉');
+        expect(result).toHaveTextContent('1 photo was not added: You have already added 50 photos');
+      });
+
+      it('lets the guest delete their own free photo, after a confirmation', async () => {
+        const deleteWeddingPhoto = vi.fn(async () => {});
+        const game = createFakeGame({
+          getGallery: vi.fn(async () => ({
+            items: [free(7, '2026-10-15 10:07', true), photo(2, '2026-10-15 10:02')],
+            hasMore: false,
+          })),
+          deleteWeddingPhoto,
+        });
+        renderArea(await loggedIn(), '/area/gallery', game);
+        const user = userEvent.setup();
+
+        const list = await screen.findByRole('list', { name: 'Photos' });
+        await user.click(within(list).getByRole('button', { name: 'Photo by Guest7' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Photo by Guest7' });
+        await user.click(within(dialog).getByRole('button', { name: 'Delete this photo' }));
+        // Changing one's mind keeps it.
+        await user.click(within(dialog).getByRole('button', { name: 'Keep it' }));
+        expect(deleteWeddingPhoto).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Delete this photo' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Yes, delete it' }));
+
+        expect(deleteWeddingPhoto).toHaveBeenCalledWith('f7');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(within(list).getAllByRole('button')).toHaveLength(1);
+      });
+
+      it("never offers to delete a photo challenge photo, even one's own", async () => {
+        const mine = { ...photo(4, '2026-10-15 10:04'), own: true };
+        renderArea(
+          await loggedIn(),
+          '/area/gallery',
+          createFakeGame({ getGallery: vi.fn(async () => ({ items: [mine], hasMore: false })) }),
+        );
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: /Scene 4/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'Scene 4' });
+        expect(within(dialog).queryByRole('button', { name: 'Delete this photo' })).not.toBeInTheDocument();
+      });
+
+      it('keeps asking for the photos of others newer than the last refresh, not than a photo just added', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          const getGalleryUpdates = vi.fn<GameRepository['getGalleryUpdates']>().mockResolvedValue([]);
+          const game = createFakeGame({
+            getGallery: vi.fn(async () => ({ items: [photo(2, '2026-10-15 10:02')], hasMore: false })),
+            getGalleryUpdates,
+            addWeddingPhoto: vi.fn(async () => free(9, '2026-10-15 10:09', true)),
+          });
+          renderArea(await loggedIn(), '/area/gallery', game);
+          const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+          await user.click(await screen.findByRole('button', { name: /add your photos/i }));
+          const dialog = await screen.findByRole('dialog', { name: 'Add your wedding photos' });
+          await user.upload(within(dialog).getByLabelText('Take or choose photos'), jpeg('a.jpg'));
+          await user.click(within(dialog).getByRole('button', { name: 'Upload photo' }));
+          await within(dialog).findByText('Photo added! 🎉');
+
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(20_000);
+          });
+          // A photo another guest uploaded at 10:05 is still found.
+          expect(getGalleryUpdates).toHaveBeenLastCalledWith('2026-10-15 10:02');
         } finally {
           vi.useRealTimers();
         }

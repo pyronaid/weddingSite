@@ -66,13 +66,24 @@ export interface PhotoDraw {
   photoUrl: string | null;
 }
 
-/** A photo of the shared gallery. */
-export interface GalleryPhoto {
-  id: string;
+/** The photo challenge behind a gallery photo. */
+export interface GalleryChallenge {
   suit: Suit;
   rank: Rank;
   scene: string;
+}
+
+/**
+ * A photo of the shared gallery: a photo challenge one (with its card and
+ * scene), or a free wedding photo (`challenge` null: only the guest's name).
+ */
+export interface GalleryPhoto {
+  id: string;
+  challenge: GalleryChallenge | null;
+  /** The first name of the guest who took it. */
   player: string;
+  /** Added by the logged-in user: a free one can be deleted by them. */
+  own: boolean;
   /** Small version for the grid (protected: add a file token, see signFileUrl). */
   thumbUrl: string;
   /** Larger version for the enlarged view (protected). */
@@ -188,6 +199,10 @@ export interface GameRepository {
   getGallery(page: number, perPage: number): Promise<GalleryPage>;
   /** Photos added or replaced after `since` (an `updated` value), newest first. */
   getGalleryUpdates(since: string): Promise<GalleryPhoto[]>;
+  /** Adds a free wedding photo (no card) to the gallery, under the user's name. */
+  addWeddingPhoto(photo: Blob): Promise<GalleryPhoto>;
+  /** Deletes one of the user's own free wedding photos. */
+  deleteWeddingPhoto(id: string): Promise<void>;
   /** A token to load protected photos; cached until close to expiry unless `force`. */
   getFileToken(options?: { force?: boolean }): Promise<FileToken>;
   /** Lives left and penalties of the quiz. */

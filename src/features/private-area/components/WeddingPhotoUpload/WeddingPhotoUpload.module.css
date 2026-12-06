@@ -1,0 +1,60 @@
+.trigger {
+  justify-self: center;
+  width: auto;
+  margin: 0;
+  padding-inline: 1.6rem;
+}
+
+.form {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.muted {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--card-muted);
+}
+
+/* Thumbnails of the chosen photos: 3 per row on phones, more when wider. */
+.previews {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 0.4rem;
+}
+
+.previews img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.done,
+.partial {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.9rem 1rem;
+  border: 2px solid var(--collected);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.partial {
+  border-color: var(--danger);
+}
+
+.done p,
+.partial p {
+  margin: 0;
+}
+
+.doneTitle {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+}

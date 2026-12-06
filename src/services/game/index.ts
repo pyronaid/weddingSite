@@ -20,6 +20,8 @@ export function createGameRepository(): GameRepository {
     uploadPhoto: () => Promise.reject(gameError('not_configured')),
     getGallery: () => Promise.reject(gameError('not_configured')),
     getGalleryUpdates: () => Promise.reject(gameError('not_configured')),
+    addWeddingPhoto: () => Promise.reject(gameError('not_configured')),
+    deleteWeddingPhoto: () => Promise.reject(gameError('not_configured')),
     getFileToken: () => Promise.reject(gameError('not_configured')),
     getQuizStatus: () => Promise.reject(gameError('not_configured')),
     getQuizQuestion: () => Promise.reject(gameError('not_configured')),

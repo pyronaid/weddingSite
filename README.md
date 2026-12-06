@@ -141,7 +141,7 @@ npm run dev                  # http://localhost:5173
 | `/area/admin/:suit?`         | *Organise* tab: days left, things still to set, then one sub-tab per suit they edit: its cards (red frame = something missing), or the people to find for the spades (+ the site settings link for super admins) | organisers |
 | `/area/admin/cards/:suit/:rank` | One card: letter, clubs riddle/solution, hearts scenes, diamonds quiz; what is still missing; previous/next card | organisers of that suit |
 | `/area/site/:tab?/:sub?`     | Site settings in tabs: general (language, names, date, places, gift), photos, colour palette, organisers, RSVPs, sign-up code, prints (sub-tabs: logo, invitations, posters) | super admins only |
-| `/area/gallery`              | Photos of every player (hearts), newest first, auto-refreshing | logged-in only  |
+| `/area/gallery`              | Photos of every guest (hearts challenge + free wedding photos), newest first, auto-refreshing | logged-in only  |
 | `/area/login`                | Login                                   | guests only     |
 | `/area/signup`               | Sign up → "check your inbox"            | guests only     |
 | `/area/forgot-password`      | Request a reset e-mail                  | guests only     |
@@ -196,8 +196,12 @@ The dashboard shows four cards (hearts, diamonds, spades, clubs) with the number
 - **Gallery** (`/area/gallery`, linked at the bottom of the hearts page): every player's photos, with the scene, the first name and the card. Built to stay light with many photos:
   - the grid loads **480 px thumbnails** (generated once by PocketBase, then cached); the 1200 px version only when a photo is opened, never the original;
   - **pages of 24**, the next page loading as you scroll; images load lazily and off-screen tiles skip rendering (`content-visibility`);
-  - **every 20 s** only the photos changed since the newest one shown are fetched (one small indexed query), **only while the tab is visible**; new and replaced photos appear at the top by themselves.
-- **Moderation**: in the admin UI, open `photo_submissions` and remove the photo (or delete the row). To also take the card back, delete the matching `collected_cards` row.
+  - **every 20 s** only the photos changed since the last refresh are fetched (one small indexed query), **only while the tab is visible**; new and replaced photos appear at the top by themselves.
+- **Free wedding photos** (*Add your photos 📷* in the gallery): **any logged-in guest** can add photos of the day, besides the challenge ones, even while the card game is closed (it is not a move of the game). They are shown with the **guest's first name only**: no card, no scene.
+  - Up to 10 at a time; each one goes through the same checks as the hearts photos (real photo, shrunk to 2048 px, EXIF/GPS removed, 10 KB–10 MB) and is sent one after the other; a refused one does not stop the others. They appear at the top at once.
+  - Stored in `photo_submissions` with an empty `card` (one feed, same thumbnails and file protection), created with the records API: the `createRule` only lets a guest add a photo **for themselves**, with nothing but the photo; the name is set by `pb_hooks/photos.pb.js`. At most **50 per guest** (`MAX_FREE_PHOTOS` in `pb_hooks/lib/photos.js`), against floods.
+  - A guest can **delete their own** free photos (open it → *Delete this photo*, with a confirmation); they cannot edit them. Challenge photos can still only be replaced, never deleted by the guest (they collected a card).
+- **Moderation**: in the admin UI, open `photo_submissions` and remove the photo (or delete the row; free wedding photos are the rows with no `card`). To also take the card back, delete the matching `collected_cards` row.
 - To **give a card to a guest by hand**: admin UI → `collected_cards` → New record → pick the user and the card. Guests cannot do this themselves.
 
 ### Printing: logo, invitations and clubs posters
@@ -319,7 +323,7 @@ Everything the backend needs is in code, so a fresh instance is ready on first s
   - `quiz_questions`, `quiz_answers`: the diamonds quiz (organisers only; seeded with two example questions per card). `quiz_attempts`: per user and card, the current question, the questions already faced and the wrong answers (server only).
   - `guess_people`, `guess_hints`: the people of the spades "guess who" and their 13 hints (organisers only; seeded with two example people). `guess_assignments`: the person drawn for each user, its attempts and `found` (server only). `guess_selfies`: one per (user, card), a protected photo or `same_as` the earlier selfie confirmed; created only by the hook, visible to the owner and the organisers.
   - `photo_scenes`: the scenes of each hearts card (admin only; seeded with examples).
-  - `photo_submissions`: one row per (user, card) with the drawn scene and the photo (protected file, thumbnails 480 px and 1200 px). Logged-in users see the rows that have a photo (the gallery); the owner can only replace the photo, never the scene.
+  - `photo_submissions`: one row per (user, card) with the drawn scene and the photo (protected file, thumbnails 480 px and 1200 px), plus any number of free wedding photos per user (rows with no card nor scene: the unique index skips them). Logged-in users see the rows that have a photo (the gallery); the owner can only replace the photo of a challenge row, never the scene, and can add or delete their own free photos.
   - `collected_cards`: one row per (user, card), unique. **Users can only read their own rows**; creating/editing them is superuser-only until the collecting mechanics are defined. Rows are deleted with their user or card.
 - **Hooks** (`pocketbase/pb_hooks/`):
   - `settings.pb.js` syncs app name, sender, SMTP and the rate limiter from environment variables **on every start**. It also points the confirmation/reset e-mail links at the React pages (`FRONTEND_URL/area/...`).

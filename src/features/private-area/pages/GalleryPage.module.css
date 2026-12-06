@@ -102,6 +102,44 @@
   text-align: center;
 }
 
+.remove {
+  justify-self: center;
+}
+
+.confirm {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: center;
+  text-align: center;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.confirmActions button {
+  width: auto;
+  margin: 0;
+  padding-inline: 1.2rem;
+}
+
+.danger {
+  background: var(--danger);
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tile img {
     transition: none;

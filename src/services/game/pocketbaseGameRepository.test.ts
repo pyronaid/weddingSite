@@ -222,4 +222,84 @@ describe('PocketBaseGameRepository', () => {
       message: 'This card is still locked.',
     });
   });
+  describe('free wedding photos', () => {
+    const json = (body: object, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const record = (overrides: object = {}) => ({
+      id: 'f1',
+      collectionId: 'col1',
+      collectionName: 'photo_submissions',
+      user: 'u1',
+      card: '',
+      photo: 'p.jpg',
+      scene_text: '',
+      player: 'Anna',
+      updated: '2026-10-15 11:00:00.000Z',
+      ...overrides,
+    });
+
+    it('adds one for the logged-in user only, with nothing but the photo', async () => {
+      pb.authStore.save(fakeToken(), user);
+      fetchMock.mockImplementation(async () => json(record()));
+
+      const added = await new PocketBaseGameRepository(pb).addWeddingPhoto(new Blob(['x'], { type: 'image/jpeg' }));
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/^http:\/\/pocketbase\.test\/api\/collections\/photo_submissions\/records\?/);
+      expect((init.method ?? '').toUpperCase()).toBe('POST');
+      const body = init.body as FormData;
+      expect([...body.keys()].sort()).toEqual(['photo', 'user']);
+      expect(body.get('user')).toBe('u1');
+      expect(added).toMatchObject({ id: 'f1', challenge: null, player: 'Anna', own: true });
+    });
+
+    it('tells a refused file apart from a refusal the server explains', async () => {
+      pb.authStore.save(fakeToken(), user);
+      const repository = new PocketBaseGameRepository(pb);
+      const blob = new Blob(['x'], { type: 'image/jpeg' });
+
+      fetchMock.mockImplementation(async () =>
+        json(
+          {
+            status: 400,
+            message: 'Failed to create record.',
+            data: { photo: { code: 'validation_invalid_mime_type' } },
+          },
+          400,
+        ),
+      );
+      await expect(repository.addWeddingPhoto(blob)).rejects.toMatchObject({ code: 'invalid_photo' });
+
+      fetchMock.mockImplementation(async () =>
+        json({ status: 400, message: 'You have already added 50 photos.', data: {} }, 400),
+      );
+      await expect(repository.addWeddingPhoto(blob)).rejects.toMatchObject({
+        code: 'rejected',
+        message: 'You have already added 50 photos.',
+      });
+    });
+
+    it('shows the gallery photos with their card, or with the name only when free', async () => {
+      pb.authStore.save(fakeToken(), user);
+      fetchMock.mockImplementation(async () =>
+        page([
+          record({ user: 'someone-else' }),
+          record({ id: 'c1', card: 'card1', scene_text: 'Dance', expand: { card: { suit: 'hearts', rank: 4 } } }),
+        ]),
+      );
+
+      const { items } = await new PocketBaseGameRepository(pb).getGallery(1, 2);
+      expect(items[0]).toMatchObject({ id: 'f1', challenge: null, own: false });
+      expect(items[1]).toMatchObject({ id: 'c1', challenge: { suit: 'hearts', rank: 4, scene: 'Dance' }, own: true });
+      expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('fields')).toContain('card');
+    });
+
+    it("deletes one of the user's own", async () => {
+      pb.authStore.save(fakeToken(), user);
+      fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
+      await new PocketBaseGameRepository(pb).deleteWeddingPhoto('f1');
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://pocketbase.test/api/collections/photo_submissions/records/f1');
+      expect(init.method).toBe('DELETE');
+    });
+  });
 });
