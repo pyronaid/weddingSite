@@ -32,7 +32,7 @@ const en = {
   },
   paused: {
     guests:
-      'The game is paused for now: you can look at the rules and at the cards you have collected, but not play. It will open again soon!',
+      'The game is paused for now: you can look at the rules, your cards, the scenes of the hearts and the riddles of the clubs, but not play. It will open again soon!',
     organisers: 'The game is closed for the guests: you can still play, to test the cards.',
   },
   phrase: {
@@ -89,6 +89,8 @@ const en = {
     uploading: 'Uploading…',
     upload: 'Upload photo',
     toGallery: "See everyone's photos in the gallery",
+    seeScene: (rank: Rank, suit: Suit) => `See the scene of the ${cardName(rank, suit)}`,
+    paused: 'The game is paused: you can look at your scene, but photos can be uploaded only once it opens again.',
   },
   quiz: {
     trigger: (won: boolean, rank: Rank, suit: Suit) => `${won ? 'Quiz won' : 'Quiz'} for the ${cardName(rank, suit)}`,
@@ -167,6 +169,8 @@ const en = {
     seeSuit: (suit: string) => `See your ${suit.toLowerCase()}`,
     answer: (count: number) => `Your answer (${count} letters)`,
     wrong: 'Not quite! Read the riddle again and try another answer.',
+    paused:
+      'The game is paused: you can read the riddle and think it over, but answers can be sent only once it opens again.',
   },
   gallery: {
     documentTitle: 'Gallery',
@@ -233,7 +237,7 @@ export const gameMessages: Dictionary<typeof en> = {
     },
     paused: {
       guests:
-        'Il gioco è in pausa per ora: puoi guardare le regole e le carte che hai raccolto, ma non giocare. Riaprirà presto!',
+        'Il gioco è in pausa per ora: puoi guardare le regole, le tue carte, le scene dei cuori e gli indovinelli dei fiori, ma non giocare. Riaprirà presto!',
       organisers: 'Il gioco è chiuso per gli ospiti: tu puoi ancora giocare, per provare le carte.',
     },
     phrase: {
@@ -287,6 +291,8 @@ export const gameMessages: Dictionary<typeof en> = {
       uploading: 'Caricamento…',
       upload: 'Carica la foto',
       toGallery: 'Guarda le foto di tutti nella galleria',
+      seeScene: (rank, suit) => `Guarda la scena ${itOfThe(rank, suit)}`,
+      paused: 'Il gioco è in pausa: puoi guardare la tua scena, ma le foto si potranno caricare solo quando riaprirà.',
     },
     quiz: {
       trigger: (won, rank, suit) => `${won ? 'Quiz vinto' : 'Quiz'} ${won ? 'con' : 'per'} ${itThe(rank, suit)}`,
@@ -370,6 +376,8 @@ export const gameMessages: Dictionary<typeof en> = {
       seeSuit: (suit) => `Guarda i tuoi ${suit.toLowerCase()}`,
       answer: (count) => `La tua risposta (${count} lettere)`,
       wrong: 'Non proprio! Rileggi l’indovinello e prova un’altra risposta.',
+      paused:
+        'Il gioco è in pausa: puoi leggere l’indovinello e pensarci, ma le risposte si potranno inviare solo quando riaprirà.',
     },
     gallery: {
       documentTitle: 'Galleria',

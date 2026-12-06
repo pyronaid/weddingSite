@@ -7,13 +7,15 @@
  *
  *   GET  /api/game/riddles/{code}         -> riddle, answer length, collected state
  *   POST /api/game/riddles/{code}/solve   {answer} -> {correct, collected, letter}
+ *
+ * While the game is closed a riddle can still be read (its QR code keeps
+ * working), but not answered: only solving is playing.
  */
 
 routerAdd(
   'GET',
   '/api/game/riddles/{code}',
   (e) => {
-    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const riddles = require(`${__hooks}/lib/riddles.js`);
     const card = riddles.findRiddleCard(e.app, e.request.pathValue('code'));
     const collected = riddles.isCollected(e.app, e.auth.id, card.id);

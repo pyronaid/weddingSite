@@ -628,12 +628,42 @@ describe('private area', () => {
         expect(screen.getAllByRole('link', { name: /Hearts|Diamonds|Spades|Clubs/ }).length).toBeGreaterThanOrEqual(4);
       });
 
-      it('keeps the rules and the cards of a suit, without the play buttons', async () => {
+      it('lets the guests open a heart and see its scene, but not upload a photo', async () => {
         const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
         renderArea(await loggedIn(), '/area/suits/hearts', game);
+        const user = userEvent.setup();
         expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: '6 of hearts, collected' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Photo challenge for/ })).not.toBeInTheDocument();
+
+        await user.click(await screen.findByRole('button', { name: 'See the scene of the 5 of hearts' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(await within(dialog).findByText('Someone dancing barefoot')).toBeInTheDocument();
+        expect(game.drawPhotoScene).toHaveBeenCalled();
+        expect(
+          within(dialog).getByText(/you can look at your scene, but photos can be uploaded only once it opens/),
+        ).toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/choose a photo/i)).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('button', { name: 'Upload photo' })).not.toBeInTheDocument();
+      });
+
+      it('lets the guests read a riddle from its QR code, but not answer it', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/riddles/abc123xyz789', game);
+        expect(await screen.findByText(riddle.text)).toBeInTheDocument();
+        expect(await screen.findByText(/you can read the riddle and think it over, but answers/)).toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: /Your answer/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
+        expect(game.solveRiddle).not.toHaveBeenCalled();
+      });
+
+      it('opens no diamonds card at all', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/suits/diamonds', game);
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        await screen.findByRole('list', { name: /diamonds/i });
+        expect(screen.queryByRole('button', { name: /^Quiz/ })).not.toBeInTheDocument();
+        expect(game.getQuizQuestion).not.toHaveBeenCalled();
       });
 
       it('hides the final guess of the spades too', async () => {
@@ -646,6 +676,7 @@ describe('private area', () => {
         await screen.findByRole('button', { name: '6 of spades, collected' });
         expect(screen.queryByRole('region', { name: 'Guess who' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Hints? (and selfie )?of the/ })).not.toBeInTheDocument();
+        expect(game.getGuessCard).not.toHaveBeenCalled();
       });
 
       it('lets organisers and super admins play on, telling them it is closed for the guests', async () => {

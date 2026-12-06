@@ -21,7 +21,7 @@ routerAdd(
   'POST',
   '/api/game/photos/{cardId}/draw',
   (e) => {
-    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
+    // Seeing the scene is allowed while the game is closed; uploading is not (below).
     const photos = require(`${__hooks}/lib/photos.js`);
     const card = photos.findPhotoCard(e.app, e.request.pathValue('cardId'));
     const submission = photos.drawScene(e.app, e.auth, card);

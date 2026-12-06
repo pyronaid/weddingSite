@@ -18,9 +18,10 @@ export function DiamondsCollection({ suit }: { suit: Suit }) {
     <SuitCollection
       suit={suit}
       afterRules={<LivesBar status={status} />}
-      renderCardAction={(card, refresh) => (
-        <QuizChallenge card={card} onStatus={setLatest} onCollected={refresh} />
-      )}
+      // Closed game: no question at all.
+      renderCardAction={(card, refresh, _cards, canPlay) =>
+        canPlay && <QuizChallenge card={card} onStatus={setLatest} onCollected={refresh} />
+      }
     />
   );
 }

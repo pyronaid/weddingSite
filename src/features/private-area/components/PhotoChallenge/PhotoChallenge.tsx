@@ -13,6 +13,8 @@ interface PhotoChallengeProps {
   card: PlayingCard;
   /** Called after a successful upload (the card is now collected). */
   onUploaded: () => void;
+  /** False while the game is closed for this user: the scene can be seen, not photographed. */
+  canUpload?: boolean;
 }
 
 type DrawState =
@@ -31,9 +33,10 @@ type UploadState =
  * The button under a hearts card and its modal. Every press draws a new
  * random scene on the server (so a photo cannot be prepared in advance),
  * unless a photo was already uploaded: then the scene is locked and only the
- * photo can be replaced.
+ * photo can be replaced. While the game is closed the scene is still shown,
+ * without the upload (the server refuses it too).
  */
-export function PhotoChallenge({ card, onUploaded }: PhotoChallengeProps) {
+export function PhotoChallenge({ card, onUploaded, canUpload = true }: PhotoChallengeProps) {
   const repository = useGameRepository();
   const { auth } = useAuth();
   const inputId = useId();
@@ -100,7 +103,7 @@ export function PhotoChallenge({ card, onUploaded }: PhotoChallengeProps) {
   };
 
   const replacing = card.collected || (draw.status === 'ready' && draw.draw.locked);
-  const label = t.photo.trigger(replacing, card.rank, card.suit);
+  const label = canUpload ? t.photo.trigger(replacing, card.rank, card.suit) : t.photo.seeScene(card.rank, card.suit);
 
   return (
     <>
@@ -139,9 +142,13 @@ export function PhotoChallenge({ card, onUploaded }: PhotoChallengeProps) {
               <blockquote className={styles.sceneText}>{draw.draw.scene}</blockquote>
             </figure>
 
-            <p className={styles.muted}>
-              {draw.draw.locked ? t.photo.locked : t.photo.unlocked}
-            </p>
+            {canUpload ? (
+              <p className={styles.muted}>{draw.draw.locked ? t.photo.locked : t.photo.unlocked}</p>
+            ) : (
+              <p role="status" className={formStyles.notice}>
+                {t.photo.paused}
+              </p>
+            )}
 
             {(preview ?? draw.draw.photoUrl) && (
               <img
@@ -151,26 +158,30 @@ export function PhotoChallenge({ card, onUploaded }: PhotoChallengeProps) {
               />
             )}
 
-            <input
-              id={inputId}
-              className="visually-hidden"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/*"
-              onChange={choose}
-            />
-            <label htmlFor={inputId} className={formStyles.secondary}>
-              {file ? t.photo.chooseAnother : draw.draw.locked ? t.photo.chooseNew : t.photo.choose}
-            </label>
+            {canUpload && (
+              <>
+                <input
+                  id={inputId}
+                  className="visually-hidden"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/*"
+                  onChange={choose}
+                />
+                <label htmlFor={inputId} className={formStyles.secondary}>
+                  {file ? t.photo.chooseAnother : draw.draw.locked ? t.photo.chooseNew : t.photo.choose}
+                </label>
 
-            {upload.status === 'error' && (
-              <p role="alert" className={styles.error}>
-                {upload.message}
-              </p>
+                {upload.status === 'error' && (
+                  <p role="alert" className={styles.error}>
+                    {upload.message}
+                  </p>
+                )}
+
+                <button type="submit" className={formStyles.submit} disabled={!file || upload.status === 'uploading'}>
+                  {upload.status === 'uploading' ? t.photo.uploading : t.photo.upload}
+                </button>
+              </>
             )}
-
-            <button type="submit" className={formStyles.submit} disabled={!file || upload.status === 'uploading'}>
-              {upload.status === 'uploading' ? t.photo.uploading : t.photo.upload}
-            </button>
           </form>
         )}
       </Modal>

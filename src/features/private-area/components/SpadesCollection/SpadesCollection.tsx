@@ -25,7 +25,9 @@ export function SpadesCollection({ suit }: { suit: Suit }) {
     <SuitCollection
       suit={suit}
       afterRules={play.canPlay ? <GuessPanel status={status} onFound={setFound} /> : null}
-      renderCardAction={(card, refreshCards, cards) => {
+      renderCardAction={(card, refreshCards, cards, canPlay) => {
+        // Closed game: no card can be opened.
+        if (!canPlay) return null;
         const previous = cards.find((other) => other.rank === card.rank - 1);
         return (
           <GuessChallenge

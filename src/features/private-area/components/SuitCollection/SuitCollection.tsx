@@ -22,9 +22,16 @@ interface SuitCollectionProps {
   afterRules?: ReactNode;
   /**
    * Rendered under each card (e.g. the photo challenge button). `refresh`
-   * reloads the cards; `cards` is the whole suit, sorted by rank.
+   * reloads the cards; `cards` is the whole suit, sorted by rank; `canPlay`:
+   * false while the game is closed for this user (each suit decides what is
+   * left: the hearts still show their scenes, the others nothing).
    */
-  renderCardAction?: (card: PlayingCard, refresh: () => void, cards: readonly PlayingCard[]) => ReactNode;
+  renderCardAction?: (
+    card: PlayingCard,
+    refresh: () => void,
+    cards: readonly PlayingCard[],
+    canPlay: boolean,
+  ) => ReactNode;
   /** Rendered after the cards (e.g. a link to the gallery). */
   footer?: ReactNode;
 }
@@ -34,7 +41,7 @@ export function SuitCollection({ suit, afterRules, renderCardAction, footer }: S
   const { label, symbol } = SUIT_META[suit];
   const t = useMessages(gameMessages);
   const query = useSuitCards(suit);
-  // Closed for this user: the rules and the cards stay, the play buttons go (the server refuses play too).
+  // Closed for this user: the rules and the cards stay; each suit says what is left of its actions (the server refuses play too).
   const play = usePlayStatus();
   const cards = query.status === 'success' ? query.data : undefined;
   const letters = hasLetters(suit);
@@ -82,7 +89,7 @@ export function SuitCollection({ suit, afterRules, renderCardAction, footer }: S
             {cards.map((card) => (
               <li key={card.id}>
                 <FlipCard card={card} />
-                {play.canPlay && renderCardAction?.(card, query.refresh, cards)}
+                {renderCardAction?.(card, query.refresh, cards, play.canPlay)}
               </li>
             ))}
           </ul>
