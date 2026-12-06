@@ -29,6 +29,7 @@ const MESSAGES = {
     card_not_found: 'Card not found.',
     photo_missing: 'Please choose a photo to upload.',
     photo_too_small: 'This file is too small to be a photo.',
+    free_photos_limit: 'You have already added {max} photos: delete one to add another.',
     // Hearts
     no_photo_challenge: 'This card has no photo challenge.',
     no_scenes: 'No scenes for this card yet.',
@@ -91,6 +92,7 @@ const MESSAGES = {
     card_not_found: 'Carta non trovata.',
     photo_missing: 'Scegli una foto da caricare.',
     photo_too_small: 'Questo file è troppo piccolo per essere una foto.',
+    free_photos_limit: 'Hai già aggiunto {max} foto: cancellane una per aggiungerne un’altra.',
     no_photo_challenge: 'Questa carta non ha una sfida fotografica.',
     no_scenes: 'Questa carta non ha ancora scene.',
     riddle_not_found: 'Indovinello non trovato.',

@@ -30,6 +30,11 @@ function findSubmission(app, userId, cardId) {
   }
 }
 
+/** The name a photo is shown with: the first name only, since every guest sees it. */
+function playerName(auth) {
+  return (auth.getString('name').trim().split(/\s+/)[0] || 'A guest').slice(0, 60);
+}
+
 /** Random scene of the card's bucket, avoiding `excludeId` when there is a choice. */
 function pickScene(app, cardId, excludeId) {
   const scenes = app.findRecordsByFilter('photo_scenes', 'card = {:card}', '', 0, 0, { card: cardId });
@@ -48,8 +53,7 @@ function drawScene(app, auth, card) {
     submission.set('user', auth.id);
     submission.set('card', card.id);
   }
-  // First name only: it is shown to every guest in the gallery.
-  submission.set('player', (auth.getString('name').trim().split(/\s+/)[0] || 'A guest').slice(0, 60));
+  submission.set('player', playerName(auth));
 
   const face = FACE_NAMES[card.getInt('rank')];
   if (face) {
@@ -75,4 +79,39 @@ function toDrawResponse(submission) {
   };
 }
 
-module.exports = { findPhotoCard, drawScene, toDrawResponse };
+/**
+ * The request leaves a real photo on the record, or a 400. The file field
+ * already checks the type from the file CONTENT (JPEG, PNG or WebP; a renamed
+ * text/SVG/GIF file is rejected) and the 10 MB limit.
+ */
+function requireRealPhoto(app, record) {
+  // A just-uploaded file is still pending here.
+  const uploaded = record.getUnsavedFiles('photo');
+  if (!record.getString('photo') && uploaded.length === 0) {
+    throw new BadRequestError(t(app, 'photo_missing'));
+  }
+  // A real photo, even shrunk to 2048 px, weighs well over 10 KB: this rejects
+  // icons, 1x1 pixels and empty images.
+  const MIN_BYTES = 10 * 1024;
+  if (uploaded.length > 0 && uploaded[0].size < MIN_BYTES) {
+    throw new BadRequestError(t(app, 'photo_too_small'));
+  }
+}
+
+/** Free wedding photos one guest may keep in the gallery (a guard against floods). */
+const MAX_FREE_PHOTOS = 50;
+
+/** How many free wedding photos (no card) the user has added. */
+function countFreePhotos(app, userId) {
+  return app.countRecords('photo_submissions', $dbx.exp("[[user]] = {:user} AND [[card]] = ''", { user: userId }));
+}
+
+module.exports = {
+  findPhotoCard,
+  drawScene,
+  toDrawResponse,
+  playerName,
+  requireRealPhoto,
+  countFreePhotos,
+  MAX_FREE_PHOTOS,
+};

@@ -289,6 +289,19 @@
   white-space: nowrap;
 }
 
+/* Next to a hint, and on the left of a scene's delete button. */
+.hintRow .autosave {
+  flex-shrink: 0;
+  width: 4.5rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sceneActions .autosave {
+  margin-right: auto;
+}
+
 .autosaveProblem {
   color: var(--danger);
 }

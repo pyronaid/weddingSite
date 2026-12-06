@@ -18,11 +18,16 @@ import { useGameRepository } from '../game/GameRepositoryContext';
 import { gameMessages } from '../messages/game';
 import { SUIT_META, suitPath } from '../game/suits';
 import { useGameQuery } from '../game/useGameQuery';
+import { usePlayStatus } from '../game/usePlayStatus';
 import { AREA_HOME } from '../guards';
 import { useAuth } from '../useAuth';
 import styles from './RiddlePage.module.css';
 
-/** Page opened by the QR code on a card poster: solve the riddle to collect the card. */
+/**
+ * Page opened by the QR code on a card poster: solve the riddle to collect
+ * the card. While the game is closed the riddle can still be read, but not
+ * answered (the server refuses it too).
+ */
 export function RiddlePage() {
   const { code = '' } = useParams();
   const load = useCallback((repository: GameRepository) => repository.getRiddle(code), [code]);
@@ -74,6 +79,7 @@ function RiddleContent({ code, riddle }: { code: string; riddle: Riddle }) {
   const { auth } = useAuth();
   const feedbackId = useId();
   const t = useMessages(gameMessages);
+  const play = usePlayStatus();
   const [letters, setLetters] = useState<string[]>(() => Array.from({ length: riddle.length }, () => ''));
   const [submission, setSubmission] = useState<Submission>(
     riddle.collected ? { status: 'solved', letter: riddle.letter } : { status: 'idle' },
@@ -128,6 +134,10 @@ function RiddleContent({ code, riddle }: { code: string; riddle: Riddle }) {
             {t.riddle.seeSuit(label)}
           </Link>
         </div>
+      ) : !play.canPlay ? (
+        <p role="status" className={formStyles.notice}>
+          {t.riddle.paused}
+        </p>
       ) : (
         <form className={styles.form} onSubmit={handleSubmit} noValidate>
           <fieldset className={styles.fieldset} disabled={submitting}>

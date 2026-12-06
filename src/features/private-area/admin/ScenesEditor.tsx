@@ -4,6 +4,8 @@ import { useMessages } from '../../../i18n';
 import { toAdminError, type AdminScene } from '../../../services/admin';
 import { adminMessages } from '../messages/admin';
 import { useAdminRepository } from './AdminRepositoryContext';
+import { AutosaveNote } from './AutosaveNote';
+import { useAutosave } from './useAutosave';
 import styles from './admin.module.css';
 
 interface ScenesEditorProps {
@@ -14,7 +16,11 @@ interface ScenesEditorProps {
   onChange?: (scenes: AdminScene[]) => void;
 }
 
-/** The bucket of photo scenes of a numbered hearts card: add, edit, delete. */
+/**
+ * The bucket of photo scenes of a numbered hearts card. Edits of the texts
+ * save themselves (useAutosave); adding a scene has its button, so nothing
+ * half-typed is created; deleting asks for a confirmation.
+ */
 export function ScenesEditor({ cardId, cardName, scenes: initial, onChange }: ScenesEditorProps) {
   const repository = useAdminRepository();
   const messages = useMessages(adminMessages);
@@ -28,7 +34,6 @@ export function ScenesEditor({ cardId, cardName, scenes: initial, onChange }: Sc
     setScenes(latest.current);
     onChange?.(latest.current);
   };
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [newText, setNewText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -47,12 +52,21 @@ export function ScenesEditor({ cardId, cardName, scenes: initial, onChange }: Sc
     }
   };
 
-  const save = (scene: AdminScene) =>
-    run(scene.id, async () => {
-      const updated = await repository.updateScene(scene.id, drafts[scene.id].trim());
-      commit((list) => list.map((item) => (item.id === scene.id ? updated : item)));
-      setDrafts(({ [scene.id]: _saved, ...rest }) => rest);
-    });
+  /** An autosaved text: no "busy" (the buttons stay usable while typing); errors shown as usual. */
+  const save = async (sceneId: string, text: string) => {
+    // Deleted meanwhile (a change still waiting is saved when its field goes away).
+    if (!latest.current.some((item) => item.id === sceneId)) return true;
+    setError(null);
+    try {
+      const updated = await repository.updateScene(sceneId, text);
+      commit((list) => list.map((item) => (item.id === sceneId ? updated : item)));
+      return true;
+    } catch (reason) {
+      const failure = toAdminError(reason);
+      setError(failure.fieldErrors.text ?? failure.message);
+      return false;
+    }
+  };
 
   const remove = (scene: AdminScene) =>
     run(scene.id, async () => {
@@ -77,53 +91,21 @@ export function ScenesEditor({ cardId, cardName, scenes: initial, onChange }: Sc
         {t.title} <span className={styles.count}>({scenes.length})</span>
       </p>
       {scenes.length === 0 && <p className={styles.warning}>{t.none}</p>}
+      {scenes.length > 0 && <p className={styles.hint}>{t.autosaved}</p>}
       <ul className={styles.sceneList}>
-        {scenes.map((scene, index) => {
-          const draft = drafts[scene.id];
-          const changed = draft !== undefined && draft.trim() !== scene.text;
-          return (
-            <li key={scene.id} className={styles.sceneRow}>
-              <textarea
-                aria-label={t.scene(index + 1, cardName)}
-                rows={2}
-                maxLength={300}
-                value={draft ?? scene.text}
-                onChange={(event) => setDrafts((all) => ({ ...all, [scene.id]: event.target.value }))}
-              />
-              <div className={styles.sceneActions}>
-                <button
-                  type="button"
-                  className={formStyles.textButton}
-                  disabled={!changed || busy !== null}
-                  onClick={() => void save(scene)}
-                  aria-label={t.saveLabel(index + 1, cardName)}
-                >
-                  {t.saveScene}
-                </button>
-                {confirming === scene.id ? (
-                  <button
-                    type="button"
-                    className={`${formStyles.textButton} ${styles.danger}`}
-                    disabled={busy !== null}
-                    onClick={() => void remove(scene)}
-                  >
-                    {messages.common.confirmDelete}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={formStyles.textButton}
-                    disabled={busy !== null}
-                    onClick={() => setConfirming(scene.id)}
-                    aria-label={t.deleteLabel(index + 1, cardName)}
-                  >
-                    {messages.common.delete}
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })}
+        {scenes.map((scene, index) => (
+          <SceneRow
+            key={scene.id}
+            scene={scene}
+            label={t.scene(index + 1, cardName)}
+            deleteLabel={t.deleteLabel(index + 1, cardName)}
+            busy={busy !== null}
+            confirming={confirming === scene.id}
+            onSave={(text) => save(scene.id, text)}
+            onAskDelete={() => setConfirming(scene.id)}
+            onDelete={() => void remove(scene)}
+          />
+        ))}
       </ul>
 
       <form className={styles.sceneRow} onSubmit={add}>
@@ -151,5 +133,57 @@ export function ScenesEditor({ cardId, cardName, scenes: initial, onChange }: Sc
         </p>
       )}
     </div>
+  );
+}
+
+interface SceneRowProps {
+  scene: AdminScene;
+  label: string;
+  deleteLabel: string;
+  busy: boolean;
+  confirming: boolean;
+  onSave: (text: string) => Promise<boolean>;
+  onAskDelete: () => void;
+  onDelete: () => void;
+}
+
+/** One scene: its text (saved by itself) and its two-step delete. */
+function SceneRow({ scene, label, deleteLabel, busy, confirming, onSave, onAskDelete, onDelete }: SceneRowProps) {
+  const messages = useMessages(adminMessages);
+  const text = useAutosave(scene.text, onSave);
+  return (
+    <li className={styles.sceneRow}>
+      <textarea
+        aria-label={label}
+        rows={2}
+        maxLength={300}
+        value={text.value}
+        onChange={(event) => text.onChange(event.target.value)}
+        onBlur={text.onBlur}
+      />
+      <div className={styles.sceneActions}>
+        <AutosaveNote status={text.status} empty={messages.scenes.emptyScene} />
+        {confirming ? (
+          <button
+            type="button"
+            className={`${formStyles.textButton} ${styles.danger}`}
+            disabled={busy}
+            onClick={onDelete}
+          >
+            {messages.common.confirmDelete}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={formStyles.textButton}
+            disabled={busy}
+            onClick={onAskDelete}
+            aria-label={deleteLabel}
+          >
+            {messages.common.delete}
+          </button>
+        )}
+      </div>
+    </li>
   );
 }

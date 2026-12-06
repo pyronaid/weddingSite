@@ -12,13 +12,16 @@
  * The photo itself is uploaded with the standard records API (update of the
  * user's own photo_submissions row, restricted by its updateRule); the hooks
  * below make sure a photo is present and collect the card.
+ *
+ * Free wedding photos (no card) are created with the records API too
+ * (createRule: only for oneself, photo only) and deleted by their owner.
  */
 
 routerAdd(
   'POST',
   '/api/game/photos/{cardId}/draw',
   (e) => {
-    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
+    // Seeing the scene is allowed while the game is closed; uploading is not (below).
     const photos = require(`${__hooks}/lib/photos.js`);
     const card = photos.findPhotoCard(e.app, e.request.pathValue('cardId'));
     const submission = photos.drawScene(e.app, e.auth, card);
@@ -27,33 +30,35 @@ routerAdd(
   $apis.requireAuth('users'),
 );
 
-// Uploading (or replacing) the photo must leave a real photo in place.
-// The file field already checks the type from the file CONTENT (JPEG, PNG or
-// WebP; a renamed text/SVG/GIF file is rejected) and the 10 MB limit.
-// Superusers may remove a photo from the admin UI (moderation).
+// Uploading (or replacing) a challenge photo must leave a real photo in place
+// (the checks are in lib/photos.js). Superusers may remove a photo from the
+// admin UI (moderation).
 onRecordUpdateRequest((e) => {
   if (e.hasSuperuserAuth()) return e.next();
-  // Uploading a photo is playing: not while the game is closed.
+  // Uploading a challenge photo is playing: not while the game is closed.
   require(`${__hooks}/lib/settings.js`).requirePlaying(e);
-  const { t } = require(`${__hooks}/lib/i18n.js`);
-
-  // A just-uploaded file is still pending here.
-  const uploaded = e.record.getUnsavedFiles('photo');
-  if (!e.record.getString('photo') && uploaded.length === 0) {
-    throw new BadRequestError(t(e.app, 'photo_missing'));
-  }
-  // A real photo, even shrunk to 2048 px, weighs well over 10 KB: this rejects
-  // icons, 1x1 pixels and empty images.
-  const MIN_BYTES = 10 * 1024;
-  if (uploaded.length > 0 && uploaded[0].size < MIN_BYTES) {
-    throw new BadRequestError(t(e.app, 'photo_too_small'));
-  }
+  require(`${__hooks}/lib/photos.js`).requireRealPhoto(e.app, e.record);
   e.next();
 }, 'photo_submissions');
 
-// A stored photo collects the card.
+// A free wedding photo (no card: the createRule refuses anything else). Not a
+// move of the game, so allowed even while the game is closed. The name shown
+// in the gallery is the uploader's, set here.
+onRecordCreateRequest((e) => {
+  if (e.hasSuperuserAuth()) return e.next();
+  const photos = require(`${__hooks}/lib/photos.js`);
+  const { t } = require(`${__hooks}/lib/i18n.js`);
+  photos.requireRealPhoto(e.app, e.record);
+  if (e.auth && photos.countFreePhotos(e.app, e.auth.id) >= photos.MAX_FREE_PHOTOS) {
+    throw new BadRequestError(t(e.app, 'free_photos_limit', { max: photos.MAX_FREE_PHOTOS }));
+  }
+  if (e.auth) e.record.set('player', photos.playerName(e.auth));
+  e.next();
+}, 'photo_submissions');
+
+// A stored challenge photo collects the card.
 onRecordAfterUpdateSuccess((e) => {
-  if (e.record.getString('photo')) {
+  if (e.record.getString('photo') && e.record.getString('card')) {
     const { collect } = require(`${__hooks}/lib/collection.js`);
     collect(e.app, e.record.getString('user'), e.record.getString('card'));
   }

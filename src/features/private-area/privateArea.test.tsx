@@ -26,7 +26,13 @@ import { AdminRepositoryProvider } from './admin/AdminRepositoryContext';
 import { AdminCardPage } from './admin/AdminCardPage';
 import { AdminSuitPage } from './admin/AdminSuitPage';
 import { OrganisePage } from './admin/OrganisePage';
-import { AdminError, type AdminCard, type AdminPerson, type AdminRepository } from '../../services/admin';
+import {
+  AdminError,
+  type AdminCard,
+  type AdminPerson,
+  type AdminRepository,
+  type PersonFields,
+} from '../../services/admin';
 import { RiddlePage } from './pages/RiddlePage';
 import { SuitPage } from './pages/SuitPage';
 
@@ -133,6 +139,10 @@ function createFakeGame(overrides: Partial<GameRepository> = {}): GameRepository
     uploadPhoto: vi.fn(async () => {}),
     getGallery: vi.fn(async () => ({ items: [], hasMore: false })),
     getGalleryUpdates: vi.fn(async () => []),
+    addWeddingPhoto: vi.fn(async () => {
+      throw new Error('not expected');
+    }),
+    deleteWeddingPhoto: vi.fn(async () => {}),
     getFileToken: vi.fn(async () => ({ token: 'file-token', expiresAt: Date.now() + 3_600_000 })),
     getQuizStatus: vi.fn(async () => ({ lives: 3, maxLives: 3, penalties: 0 })),
     getQuizQuestion: vi.fn(async () => ({ solved: false as const, question: quizQuestion('q1'), status: fullLives })),
@@ -618,12 +628,42 @@ describe('private area', () => {
         expect(screen.getAllByRole('link', { name: /Hearts|Diamonds|Spades|Clubs/ }).length).toBeGreaterThanOrEqual(4);
       });
 
-      it('keeps the rules and the cards of a suit, without the play buttons', async () => {
+      it('lets the guests open a heart and see its scene, but not upload a photo', async () => {
         const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
         renderArea(await loggedIn(), '/area/suits/hearts', game);
+        const user = userEvent.setup();
         expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: '6 of hearts, collected' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Photo challenge for/ })).not.toBeInTheDocument();
+
+        await user.click(await screen.findByRole('button', { name: 'See the scene of the 5 of hearts' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(await within(dialog).findByText('Someone dancing barefoot')).toBeInTheDocument();
+        expect(game.drawPhotoScene).toHaveBeenCalled();
+        expect(
+          within(dialog).getByText(/you can look at your scene, but photos can be uploaded only once it opens/),
+        ).toBeInTheDocument();
+        expect(within(dialog).queryByLabelText(/choose a photo/i)).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('button', { name: 'Upload photo' })).not.toBeInTheDocument();
+      });
+
+      it('lets the guests read a riddle from its QR code, but not answer it', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/riddles/abc123xyz789', game);
+        expect(await screen.findByText(riddle.text)).toBeInTheDocument();
+        expect(await screen.findByText(/you can read the riddle and think it over, but answers/)).toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: /Your answer/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
+        expect(game.solveRiddle).not.toHaveBeenCalled();
+      });
+
+      it('opens no diamonds card at all', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/suits/diamonds', game);
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        await screen.findByRole('list', { name: /diamonds/i });
+        expect(screen.queryByRole('button', { name: /^Quiz/ })).not.toBeInTheDocument();
+        expect(game.getQuizQuestion).not.toHaveBeenCalled();
       });
 
       it('hides the final guess of the spades too', async () => {
@@ -636,6 +676,7 @@ describe('private area', () => {
         await screen.findByRole('button', { name: '6 of spades, collected' });
         expect(screen.queryByRole('region', { name: 'Guess who' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Hints? (and selfie )?of the/ })).not.toBeInTheDocument();
+        expect(game.getGuessCard).not.toHaveBeenCalled();
       });
 
       it('lets organisers and super admins play on, telling them it is closed for the guests', async () => {
@@ -1004,14 +1045,21 @@ describe('private area', () => {
     describe('gallery', () => {
       const photo = (n: number, updated: string): GalleryPhoto => ({
         id: `p${n}`,
-        suit: 'hearts',
-        rank: n,
-        scene: `Scene ${n}`,
+        challenge: { suit: 'hearts', rank: n, scene: `Scene ${n}` },
         player: `Guest${n}`,
+        own: false,
         thumbUrl: `http://pb/${n}-480.jpg`,
         largeUrl: `http://pb/${n}-1200.jpg`,
         updated,
       });
+      /** A free wedding photo: no card, no scene. */
+      const free = (n: number, updated: string, own = false): GalleryPhoto => ({
+        ...photo(n, updated),
+        id: `f${n}`,
+        challenge: null,
+        own,
+      });
+      const jpeg = (name: string) => new File([new Uint8Array(64)], name, { type: 'image/jpeg' });
 
       it('shows the photos, loads more on demand and enlarges one on click', async () => {
         const getGallery = vi
@@ -1055,6 +1103,144 @@ describe('private area', () => {
           const names = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label')?.split(',')[0]);
           expect(names).toEqual(['Scene 4', 'Scene 1', 'Scene 2']);
           expect(screen.getByText('1 new photo')).toBeInTheDocument();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('labels a free wedding photo with the name of the guest only', async () => {
+        const getGallery = vi.fn(async () => ({
+          items: [free(5, '2026-10-15 10:05'), photo(3, '2026-10-15 10:03')],
+          hasMore: false,
+        }));
+        renderArea(await loggedIn(), '/area/gallery', createFakeGame({ getGallery }));
+        const user = userEvent.setup();
+
+        const list = await screen.findByRole('list', { name: 'Photos' });
+        const tile = within(list).getByRole('button', { name: 'Photo by Guest5' });
+        // No card badge: just the name.
+        expect(tile).toHaveTextContent(/^Guest5$/);
+        expect(within(list).getByRole('button', { name: /Scene 3/ })).toHaveTextContent('3♥');
+
+        await user.click(tile);
+        const dialog = await screen.findByRole('dialog', { name: 'Photo by Guest5' });
+        expect(dialog).toHaveTextContent('Taken by Guest5');
+        expect(dialog).not.toHaveTextContent(/hearts/i);
+        // Somebody else's photo: no delete.
+        expect(within(dialog).queryByRole('button', { name: 'Delete this photo' })).not.toBeInTheDocument();
+      });
+
+      it('lets anyone add several wedding photos at once, shown at the top straight away', async () => {
+        let n = 10;
+        const addWeddingPhoto = vi.fn(async () => free(++n, `2026-10-15 11:0${n - 10}`, true));
+        const game = createFakeGame({
+          getGallery: vi.fn(async () => ({ items: [photo(2, '2026-10-15 10:02')], hasMore: false })),
+          addWeddingPhoto,
+        });
+        renderArea(await loggedIn(), '/area/gallery', game);
+        const user = userEvent.setup();
+
+        await user.click(await screen.findByRole('button', { name: /add your photos/i }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add your wedding photos' });
+        const upload = within(dialog).getByRole('button', { name: 'Upload photo' });
+        expect(upload).toBeDisabled();
+
+        await user.upload(within(dialog).getByLabelText('Take or choose photos'), [jpeg('a.jpg'), jpeg('b.jpg')]);
+        expect(within(dialog).getByRole('list', { name: '2 photos selected' })).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Upload 2 photos' }));
+
+        expect(await within(dialog).findByText('2 photos added! 🎉')).toBeInTheDocument();
+        expect(addWeddingPhoto).toHaveBeenCalledTimes(2);
+        await user.click(within(dialog).getByRole('button', { name: /close/i }));
+        const names = within(screen.getByRole('list', { name: 'Photos' }))
+          .getAllByRole('button')
+          .map((b) => b.getAttribute('aria-label')?.split(',')[0]);
+        expect(names).toEqual(['Photo by Guest12', 'Photo by Guest11', 'Scene 2']);
+      });
+
+      it('adds the photos it can and says why the others were not added', async () => {
+        const addWeddingPhoto = vi
+          .fn<GameRepository['addWeddingPhoto']>()
+          .mockResolvedValueOnce(free(1, '2026-10-15 11:01', true))
+          .mockRejectedValueOnce(
+            new GameError('rejected', 'You have already added 50 photos: delete one to add another.'),
+          );
+        renderArea(await loggedIn(), '/area/gallery', createFakeGame({ addWeddingPhoto }));
+        const user = userEvent.setup();
+
+        await user.click(await screen.findByRole('button', { name: /add your photos/i }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add your wedding photos' });
+        await user.upload(within(dialog).getByLabelText('Take or choose photos'), [jpeg('a.jpg'), jpeg('b.jpg')]);
+        await user.click(within(dialog).getByRole('button', { name: 'Upload 2 photos' }));
+
+        const result = await within(dialog).findByRole('status');
+        expect(result).toHaveTextContent('Photo added! 🎉');
+        expect(result).toHaveTextContent('1 photo was not added: You have already added 50 photos');
+      });
+
+      it('lets the guest delete their own free photo, after a confirmation', async () => {
+        const deleteWeddingPhoto = vi.fn(async () => {});
+        const game = createFakeGame({
+          getGallery: vi.fn(async () => ({
+            items: [free(7, '2026-10-15 10:07', true), photo(2, '2026-10-15 10:02')],
+            hasMore: false,
+          })),
+          deleteWeddingPhoto,
+        });
+        renderArea(await loggedIn(), '/area/gallery', game);
+        const user = userEvent.setup();
+
+        const list = await screen.findByRole('list', { name: 'Photos' });
+        await user.click(within(list).getByRole('button', { name: 'Photo by Guest7' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Photo by Guest7' });
+        await user.click(within(dialog).getByRole('button', { name: 'Delete this photo' }));
+        // Changing one's mind keeps it.
+        await user.click(within(dialog).getByRole('button', { name: 'Keep it' }));
+        expect(deleteWeddingPhoto).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Delete this photo' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Yes, delete it' }));
+
+        expect(deleteWeddingPhoto).toHaveBeenCalledWith('f7');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(within(list).getAllByRole('button')).toHaveLength(1);
+      });
+
+      it("never offers to delete a photo challenge photo, even one's own", async () => {
+        const mine = { ...photo(4, '2026-10-15 10:04'), own: true };
+        renderArea(
+          await loggedIn(),
+          '/area/gallery',
+          createFakeGame({ getGallery: vi.fn(async () => ({ items: [mine], hasMore: false })) }),
+        );
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: /Scene 4/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'Scene 4' });
+        expect(within(dialog).queryByRole('button', { name: 'Delete this photo' })).not.toBeInTheDocument();
+      });
+
+      it('keeps asking for the photos of others newer than the last refresh, not than a photo just added', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          const getGalleryUpdates = vi.fn<GameRepository['getGalleryUpdates']>().mockResolvedValue([]);
+          const game = createFakeGame({
+            getGallery: vi.fn(async () => ({ items: [photo(2, '2026-10-15 10:02')], hasMore: false })),
+            getGalleryUpdates,
+            addWeddingPhoto: vi.fn(async () => free(9, '2026-10-15 10:09', true)),
+          });
+          renderArea(await loggedIn(), '/area/gallery', game);
+          const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+          await user.click(await screen.findByRole('button', { name: /add your photos/i }));
+          const dialog = await screen.findByRole('dialog', { name: 'Add your wedding photos' });
+          await user.upload(within(dialog).getByLabelText('Take or choose photos'), jpeg('a.jpg'));
+          await user.click(within(dialog).getByRole('button', { name: 'Upload photo' }));
+          await within(dialog).findByText('Photo added! 🎉');
+
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(20_000);
+          });
+          // A photo another guest uploaded at 10:05 is still found.
+          expect(getGalleryUpdates).toHaveBeenLastCalledWith('2026-10-15 10:02');
         } finally {
           vi.useRealTimers();
         }
@@ -1266,24 +1452,31 @@ describe('private area', () => {
       expect(router.state.location.pathname).toBe('/area');
     });
 
-    it('edits the letter, riddle and solution of a club, sending only the changes', async () => {
+    it('saves the letter, riddle and solution of a club by themselves, one field at a time', async () => {
       const admin = createFakeAdmin();
       const router = renderArea(await loggedInAdmin(), '/area/admin/cards/clubs/2', createFakeGame(), admin);
       const user = userEvent.setup();
 
       const two = await screen.findByRole('article', { name: '2 of clubs' });
       expect(screen.getByText('Still to set: the solution.')).toBeInTheDocument();
-      const save = within(two).getByRole('button', { name: 'Save' });
-      expect(save).toBeDisabled();
+      // No Save button: the texts save themselves.
+      expect(within(two).queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+      expect(within(two).getByText('Saved as you type.')).toBeInTheDocument();
 
+      // Once the typing stops...
       await user.clear(within(two).getByLabelText('Secret letter'));
+      expect(within(two).getByText('Empty: not saved')).toBeInTheDocument();
       await user.type(within(two).getByLabelText('Secret letter'), 'z');
+      await waitFor(() => expect(admin.updateCard).toHaveBeenCalledWith('c2', { letter: 'Z' }), { timeout: 3000 });
+      // ...or at once when the field is left.
       await user.type(within(two).getByLabelText('Solution'), 'big apple');
-      await user.click(save);
-
-      expect(admin.updateCard).toHaveBeenCalledWith('c2', { letter: 'Z', solution: 'big apple' });
-      expect(await within(two).findByText('Saved ✓')).toBeInTheDocument();
-      expect(within(two).getByLabelText('Solution')).toHaveValue('BIGAPPLE');
+      await user.tab();
+      await waitFor(() => expect(admin.updateCard).toHaveBeenCalledWith('c2', { solution: 'big apple' }));
+      expect(admin.updateCard).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(within(two).getByLabelText('Solution')).toHaveValue('BIGAPPLE'));
+      // The answer of the solution (the whole card, with the letter as first loaded) does not undo the letter.
+      expect(within(two).getByLabelText('Secret letter')).toHaveValue('Z');
+      expect(within(two).getAllByText('Saved ✓')).toHaveLength(2);
       // Nothing missing any more: the page says so at once.
       expect(screen.getByText('Everything is set on this card ✓')).toBeInTheDocument();
 
@@ -1313,8 +1506,9 @@ describe('private area', () => {
       const user = userEvent.setup();
       const two = await screen.findByRole('article', { name: '2 of clubs' });
       await user.type(within(two).getByLabelText('Solution'), 'pear');
-      await user.click(within(two).getByRole('button', { name: 'Save' }));
+      await user.tab();
       expect(await within(two).findByText('Invalid value format.')).toBeInTheDocument();
+      expect(within(two).getByText('Not saved: try again')).toBeInTheDocument();
       expect(within(two).getByLabelText('Solution')).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getByText('Still to set: the solution.')).toBeInTheDocument();
 
@@ -1329,11 +1523,15 @@ describe('private area', () => {
       const user = userEvent.setup();
 
       const three = await screen.findByRole('article', { name: '3 of hearts' });
+      // Edits save themselves once the typing stops: no Save buttons.
+      expect(within(three).queryByRole('button', { name: /Save/ })).not.toBeInTheDocument();
       const scene = within(three).getByLabelText('Scene 1 of the 3 of hearts');
       await user.clear(scene);
+      expect(within(three).getByText('A scene needs its text: an empty one is not saved.')).toBeInTheDocument();
       await user.type(scene, 'A juggler');
-      await user.click(within(three).getByRole('button', { name: 'Save scene 1 of the 3 of hearts' }));
-      expect(admin.updateScene).toHaveBeenCalledWith('s3', 'A juggler');
+      await waitFor(() => expect(admin.updateScene).toHaveBeenCalledWith('s3', 'A juggler'), { timeout: 3000 });
+      expect(admin.updateScene).toHaveBeenCalledTimes(1);
+      expect(await within(three).findByText('Saved ✓')).toBeInTheDocument();
 
       await user.type(within(three).getByLabelText('New scene for the 3 of hearts'), 'Three hats on one head');
       await user.click(within(three).getByRole('button', { name: 'Add scene' }));
@@ -1453,13 +1651,51 @@ describe('private area', () => {
       expect(hintOf('Queen')).toHaveValue('Giulia hint 11');
       expect(hintOf('King')).toHaveValue('Giulia hint 12');
 
-      await user.click(within(giulia).getByRole('button', { name: 'Save' }));
+      // Every move is saved at once, in order: the last save has the final order.
       const hints = adminPeople[0].hints;
-      expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
-        firstName: 'Giulia',
-        lastName: 'Bianchi',
-        hints: [hints[1], hints[2], hints[0], ...hints.slice(3, 10), hints[12], hints[10], hints[11]],
+      await waitFor(() =>
+        expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
+          firstName: 'Giulia',
+          lastName: 'Bianchi',
+          hints: [hints[1], hints[2], hints[0], ...hints.slice(3, 10), hints[12], hints[10], hints[11]],
+        }),
+      );
+      expect(admin.updatePerson).toHaveBeenCalledTimes(4);
+    });
+
+    it('sends the saves of a person one at a time, each with everything written so far', async () => {
+      const answers: (() => void)[] = [];
+      const admin = createFakeAdmin({
+        updatePerson: vi.fn(
+          (personId: string, person: PersonFields) =>
+            new Promise<AdminPerson>((resolve) =>
+              answers.push(() => resolve({ ...adminPeople.find((item) => item.id === personId)!, ...person })),
+            ),
+        ),
       });
+      renderArea(await loggedInAdmin(), '/area/admin/spades', createFakeGame(), admin);
+      const user = userEvent.setup();
+      const section = await screen.findByRole('region', { name: 'Guess who: the people to find' });
+      const giulia = (await within(section).findByText('Giulia Bianchi')).closest('details')!;
+      await user.click(within(giulia).getByText('Giulia Bianchi'));
+
+      await user.type(within(giulia).getByLabelText('King'), '!');
+      await user.tab();
+      await waitFor(() => expect(admin.updatePerson).toHaveBeenCalledTimes(1));
+      // A second change while the first save is on its way: it waits for it.
+      await user.type(within(giulia).getByLabelText('Name'), 'na');
+      await user.tab();
+      expect(admin.updatePerson).toHaveBeenCalledTimes(1);
+
+      await act(async () => answers[0]());
+      await waitFor(() => expect(admin.updatePerson).toHaveBeenCalledTimes(2));
+      expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
+        firstName: 'Giuliana',
+        lastName: 'Bianchi',
+        hints: [...adminPeople[0].hints.slice(0, 12), `${adminPeople[0].hints[12]}!`],
+      });
+      await act(async () => answers[1]());
+      expect(await within(section).findByText('Giuliana Bianchi')).toBeInTheDocument();
     });
 
     it('edits the people of the spades guess who, with their 13 hints', async () => {
@@ -1477,24 +1713,47 @@ describe('private area', () => {
       const giulia = within(section).getByText('Giulia Bianchi').closest('details')!;
       await user.click(within(giulia).getByText('Giulia Bianchi'));
       expect(within(giulia).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      // Saved as it is typed, the whole person each time: no Save button.
+      expect(within(giulia).queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
       const king = within(giulia).getByLabelText('King');
       await user.clear(king);
+      // Every person needs all the hints: an empty one is not saved.
+      expect(within(giulia).getByText('Empty: not saved')).toBeInTheDocument();
       await user.type(king, 'Was born in winter');
-      await user.click(within(giulia).getByRole('button', { name: 'Save' }));
-      expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
-        firstName: 'Giulia',
-        lastName: 'Bianchi',
-        hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
-      });
+      await waitFor(
+        () =>
+          expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
+            firstName: 'Giulia',
+            lastName: 'Bianchi',
+            hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
+          }),
+        { timeout: 3000 },
+      );
+      expect(admin.updatePerson).toHaveBeenCalledTimes(1);
       expect(await within(giulia).findByText('Saved ✓')).toBeInTheDocument();
+      // Then the surname, left at once: sent with the new hint, not the old one.
+      const surname = within(giulia).getByLabelText('Surname');
+      await user.clear(surname);
+      await user.type(surname, 'Verdi');
+      await user.tab();
+      await waitFor(() =>
+        expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
+          firstName: 'Giulia',
+          lastName: 'Verdi',
+          hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
+        }),
+      );
+      expect(await within(section).findByText('Giulia Verdi')).toBeInTheDocument();
 
       // Mario was never given: two-step delete.
       const mario = within(section).getByText('Mario Rossi').closest('details')!;
+      const calls = vi.mocked(admin.updatePerson).mock.calls.length;
       await user.click(within(mario).getByText('Mario Rossi'));
       await user.click(within(mario).getByRole('button', { name: 'Delete' }));
       await user.click(within(mario).getByRole('button', { name: 'Confirm delete' }));
       expect(admin.deletePerson).toHaveBeenCalledWith('p2');
       await waitFor(() => expect(within(section).queryByText('Mario Rossi')).not.toBeInTheDocument());
+      expect(admin.updatePerson).toHaveBeenCalledTimes(calls);
 
       // A new person needs the name, the surname and all 13 hints.
       const added = within(section).getByText('+ Add a person').closest('details')!;

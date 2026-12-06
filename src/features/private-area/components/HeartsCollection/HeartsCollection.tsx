@@ -13,7 +13,10 @@ export function HeartsCollection({ suit }: { suit: Suit }) {
   return (
     <SuitCollection
       suit={suit}
-      renderCardAction={(card, refresh) => <PhotoChallenge card={card} onUploaded={refresh} />}
+      // Closed game: the scene can still be seen, not photographed.
+      renderCardAction={(card, refresh, _cards, canPlay) => (
+        <PhotoChallenge card={card} onUploaded={refresh} canUpload={canPlay} />
+      )}
       footer={
         <Link to={GALLERY_PATH} className={styles.gallery}>
           <span aria-hidden="true">🖼️</span> {t.toGallery}

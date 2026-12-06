@@ -32,7 +32,7 @@ const THUMB_LARGE = '1200x0';
 /** Renew file tokens this long before they expire. */
 const TOKEN_RENEW_MARGIN_MS = 5 * 60 * 1000;
 const GALLERY_FIELDS =
-  'id,collectionId,collectionName,photo,scene_text,player,updated,expand.card.suit,expand.card.rank';
+  'id,collectionId,collectionName,user,card,photo,scene_text,player,updated,expand.card.suit,expand.card.rank';
 
 interface CardRow {
   suit: string;
@@ -72,6 +72,9 @@ interface SubmissionRecord {
   id: string;
   collectionId: string;
   collectionName: string;
+  user: string;
+  /** Empty for a free wedding photo. */
+  card: string;
   photo: string;
   scene_text: string;
   player: string;
@@ -277,6 +280,33 @@ export class PocketBaseGameRepository implements GameRepository {
     }
   }
 
+  async addWeddingPhoto(photo: Blob): Promise<GalleryPhoto> {
+    const userId = this.requireUserId();
+    const body = new FormData();
+    // Only these two: the server sets the name and refuses anything else.
+    body.append('user', userId);
+    body.append('photo', photo, 'photo.jpg');
+    try {
+      const record = await this.pb.collection(SUBMISSIONS).create<SubmissionRecord>(body, { fields: GALLERY_FIELDS });
+      return this.toGalleryPhoto(record);
+    } catch (error) {
+      // 413: body too large for the server; a 400 on the file field: rejected
+      // type or size. Any other 400 (e.g. too many photos) explains itself.
+      const { status, response } = error as { status?: number; response?: { data?: Record<string, unknown> } };
+      if (status === 413 || (status === 400 && response?.data?.photo)) throw gameError('invalid_photo', error);
+      throw toGameError(error);
+    }
+  }
+
+  async deleteWeddingPhoto(id: string): Promise<void> {
+    this.requireUserId();
+    try {
+      await this.pb.collection(SUBMISSIONS).delete(id);
+    } catch (error) {
+      throw toGameError(error);
+    }
+  }
+
   async getGalleryUpdates(since: string): Promise<GalleryPhoto[]> {
     this.requireUserId();
     try {
@@ -434,10 +464,15 @@ export class PocketBaseGameRepository implements GameRepository {
 
   private toGalleryPhoto = (record: SubmissionRecord): GalleryPhoto => ({
     id: record.id,
-    suit: record.expand?.card?.suit ?? 'hearts',
-    rank: record.expand?.card?.rank ?? 0,
-    scene: record.scene_text,
+    challenge: record.card
+      ? {
+          suit: record.expand?.card?.suit ?? 'hearts',
+          rank: record.expand?.card?.rank ?? 1,
+          scene: record.scene_text,
+        }
+      : null,
     player: record.player,
+    own: record.user === this.pb.authStore.record?.id,
     thumbUrl: this.pb.files.getURL(record, record.photo, { thumb: THUMB_GRID }),
     largeUrl: this.pb.files.getURL(record, record.photo, { thumb: THUMB_LARGE }),
     updated: record.updated,

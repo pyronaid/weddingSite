@@ -76,6 +76,16 @@ export function QuestionsEditor({
     }
   };
 
+  /**
+   * Still there: a change still waiting is saved when its field goes away,
+   * which is also what happens when the question or the answer is deleted.
+   */
+  const exists = (questionId: string, answerId?: string) =>
+    latest.current.some(
+      (question) =>
+        question.id === questionId && (answerId === undefined || question.answers.some((a) => a.id === answerId)),
+    );
+
   const replace = (updated: AdminQuestion) =>
     commit((list) => list.map((question) => (question.id === updated.id ? updated : question)));
 
@@ -99,7 +109,11 @@ export function QuestionsEditor({
           label={t.question(index + 1, cardName)}
           number={inPerson ? index + 1 : undefined}
           busy={busy}
-          onSaveText={(text) => autosave(async () => replace(await repository.updateQuestion(question.id, text)))}
+          onSaveText={(text) =>
+            exists(question.id)
+              ? autosave(async () => replace(await repository.updateQuestion(question.id, text)))
+              : Promise.resolve(true)
+          }
           onDelete={() =>
             run(async () => {
               await repository.deleteQuestion(question.id);
@@ -108,7 +122,9 @@ export function QuestionsEditor({
           }
           onMarkCorrect={(answerId) => run(async () => replace(await repository.updateAnswer(answerId, { correct: true })))}
           onSaveAnswer={(answerId, text) =>
-            autosave(async () => replace(await repository.updateAnswer(answerId, { text })))
+            exists(question.id, answerId)
+              ? autosave(async () => replace(await repository.updateAnswer(answerId, { text })))
+              : Promise.resolve(true)
           }
           onDeleteAnswer={(answerId) => run(async () => replace(await repository.deleteAnswer(answerId)))}
           onAddAnswer={(text) => run(async () => replace(await repository.addAnswer(question.id, { text })))}

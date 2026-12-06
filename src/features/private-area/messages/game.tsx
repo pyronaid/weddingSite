@@ -32,7 +32,7 @@ const en = {
   },
   paused: {
     guests:
-      'The game is paused for now: you can look at the rules and at the cards you have collected, but not play. It will open again soon!',
+      'The game is paused for now: you can look at the rules, your cards, the scenes of the hearts and the riddles of the clubs, but not play. It will open again soon!',
     organisers: 'The game is closed for the guests: you can still play, to test the cards.',
   },
   phrase: {
@@ -89,6 +89,8 @@ const en = {
     uploading: 'Uploading…',
     upload: 'Upload photo',
     toGallery: "See everyone's photos in the gallery",
+    seeScene: (rank: Rank, suit: Suit) => `See the scene of the ${cardName(rank, suit)}`,
+    paused: 'The game is paused: you can look at your scene, but photos can be uploaded only once it opens again.',
   },
   quiz: {
     trigger: (won: boolean, rank: Rank, suit: Suit) => `${won ? 'Quiz won' : 'Quiz'} for the ${cardName(rank, suit)}`,
@@ -167,21 +169,47 @@ const en = {
     seeSuit: (suit: string) => `See your ${suit.toLowerCase()}`,
     answer: (count: number) => `Your answer (${count} letters)`,
     wrong: 'Not quite! Read the riddle again and try another answer.',
+    paused:
+      'The game is paused: you can read the riddle and think it over, but answers can be sent only once it opens again.',
   },
   gallery: {
     documentTitle: 'Gallery',
-    eyebrow: 'Photo challenge',
+    eyebrow: 'Wedding photos',
     title: 'Gallery',
-    intro: 'The scenes caught by everyone. New photos show up here by themselves.',
+    intro:
+      'The scenes of the photo challenge and the photos of the day, by everyone. New photos show up here by themselves.',
     newPhotos: (count: number) => `${count} new photo${count === 1 ? '' : 's'}`,
     loading: 'Developing the photos…',
-    empty: 'No photos yet: be the first to catch a scene! 📷',
+    empty: 'No photos yet: be the first to add one! 📷',
     list: 'Photos',
     tile: (scene: string, player: string, card: string) => `${scene}, by ${player} (${card})`,
+    freeTile: (player: string) => `Photo by ${player}`,
     loadingMore: 'Loading…',
     loadMore: 'Load more photos',
     back: '← Back to the hearts',
     caughtBy: 'Caught by',
+    takenBy: 'Taken by',
+    remove: 'Delete this photo',
+    removeConfirm: 'Yes, delete it',
+    removeCancel: 'Keep it',
+    removing: 'Deleting…',
+    removeQuestion: 'Delete this photo from the gallery? Everyone will stop seeing it.',
+    upload: {
+      trigger: 'Add your photos 📷',
+      title: 'Add your wedding photos',
+      intro: 'Share your photos of the day: everyone will see them in the gallery, with your name.',
+      choose: 'Take or choose photos',
+      chooseOthers: 'Choose other photos',
+      chooseMore: 'Add more photos',
+      limit: (max: number) => `Up to ${max} photos at a time.`,
+      selected: (count: number) => (count === 1 ? '1 photo selected' : `${count} photos selected`),
+      selectedAlt: (n: number) => `Selected photo ${n}`,
+      upload: (count: number) => (count <= 1 ? 'Upload photo' : `Upload ${count} photos`),
+      uploading: (n: number, total: number) => (total === 1 ? 'Uploading…' : `Uploading ${n} of ${total}…`),
+      added: (count: number) => (count === 1 ? 'Photo added! 🎉' : `${count} photos added! 🎉`),
+      failed: (count: number, reason: string) =>
+        `${count === 1 ? '1 photo was' : `${count} photos were`} not added: ${reason}`,
+    },
   },
 };
 
@@ -209,7 +237,7 @@ export const gameMessages: Dictionary<typeof en> = {
     },
     paused: {
       guests:
-        'Il gioco è in pausa per ora: puoi guardare le regole e le carte che hai raccolto, ma non giocare. Riaprirà presto!',
+        'Il gioco è in pausa per ora: puoi guardare le regole, le tue carte, le scene dei cuori e gli indovinelli dei fiori, ma non giocare. Riaprirà presto!',
       organisers: 'Il gioco è chiuso per gli ospiti: tu puoi ancora giocare, per provare le carte.',
     },
     phrase: {
@@ -263,6 +291,8 @@ export const gameMessages: Dictionary<typeof en> = {
       uploading: 'Caricamento…',
       upload: 'Carica la foto',
       toGallery: 'Guarda le foto di tutti nella galleria',
+      seeScene: (rank, suit) => `Guarda la scena ${itOfThe(rank, suit)}`,
+      paused: 'Il gioco è in pausa: puoi guardare la tua scena, ma le foto si potranno caricare solo quando riaprirà.',
     },
     quiz: {
       trigger: (won, rank, suit) => `${won ? 'Quiz vinto' : 'Quiz'} ${won ? 'con' : 'per'} ${itThe(rank, suit)}`,
@@ -346,21 +376,47 @@ export const gameMessages: Dictionary<typeof en> = {
       seeSuit: (suit) => `Guarda i tuoi ${suit.toLowerCase()}`,
       answer: (count) => `La tua risposta (${count} lettere)`,
       wrong: 'Non proprio! Rileggi l’indovinello e prova un’altra risposta.',
+      paused:
+        'Il gioco è in pausa: puoi leggere l’indovinello e pensarci, ma le risposte si potranno inviare solo quando riaprirà.',
     },
     gallery: {
       documentTitle: 'Galleria',
-      eyebrow: 'Sfida fotografica',
+      eyebrow: 'Foto del matrimonio',
       title: 'Galleria',
-      intro: 'Le scene immortalate da tutti. Le nuove foto compaiono qui da sole.',
+      intro:
+        'Le scene della sfida fotografica e le foto della giornata, di tutti. Le nuove foto compaiono qui da sole.',
       newPhotos: (count) => (count === 1 ? '1 nuova foto' : `${count} nuove foto`),
       loading: 'Sto sviluppando le foto…',
-      empty: 'Ancora nessuna foto: sii il primo a immortalare una scena! 📷',
+      empty: 'Ancora nessuna foto: sii il primo ad aggiungerne una! 📷',
       list: 'Foto',
       tile: (scene, player, card) => `${scene}, di ${player} (${card})`,
+      freeTile: (player) => `Foto di ${player}`,
       loadingMore: 'Caricamento…',
       loadMore: 'Carica altre foto',
       back: '← Torna ai cuori',
       caughtBy: 'Scattata da',
+      takenBy: 'Scattata da',
+      remove: 'Elimina questa foto',
+      removeConfirm: 'Sì, eliminala',
+      removeCancel: 'Tienila',
+      removing: 'Eliminazione…',
+      removeQuestion: 'Eliminare questa foto dalla galleria? Nessuno la vedrà più.',
+      upload: {
+        trigger: 'Aggiungi le tue foto 📷',
+        title: 'Aggiungi le tue foto del matrimonio',
+        intro: 'Condividi le tue foto della giornata: tutti le vedranno nella galleria, con il tuo nome.',
+        choose: 'Scatta o scegli le foto',
+        chooseOthers: 'Scegli altre foto',
+        chooseMore: 'Aggiungi altre foto',
+        limit: (max) => `Fino a ${max} foto alla volta.`,
+        selected: (count) => (count === 1 ? '1 foto selezionata' : `${count} foto selezionate`),
+        selectedAlt: (n) => `Foto selezionata ${n}`,
+        upload: (count) => (count <= 1 ? 'Carica la foto' : `Carica ${count} foto`),
+        uploading: (n, total) => (total === 1 ? 'Caricamento…' : `Caricamento ${n} di ${total}…`),
+        added: (count) => (count === 1 ? 'Foto aggiunta! 🎉' : `${count} foto aggiunte! 🎉`),
+        failed: (count, reason) =>
+          `${count === 1 ? '1 foto non è stata aggiunta' : `${count} foto non sono state aggiunte`}: ${reason}`,
+      },
     },
   },
 };

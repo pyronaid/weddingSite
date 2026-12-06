@@ -19,6 +19,10 @@ interface GalleryFeed {
   newCount: number;
   loadMore: () => void;
   retry: () => void;
+  /** Shows a photo the user just added, at the top (the refresh would find it later). */
+  add: (photo: GalleryPhoto) => void;
+  /** Hides a photo the user just deleted (the refresh only finds changes, not deletions). */
+  remove: (id: string) => void;
 }
 
 const EPOCH = '1970-01-01 00:00:00.000Z';
@@ -58,6 +62,10 @@ export function useGalleryFeed({ pageSize = 24, pollMs = 20_000 }: Options = {})
     photosRef.current = photos;
   }, [photos]);
   const pageRef = useRef(1);
+  // The newest change the server sent (first page, refreshes): the next refresh
+  // asks for what came after it. Not the newest photo shown: a photo the user
+  // just added may be newer than others' photos not fetched yet.
+  const syncedRef = useRef(EPOCH);
   const busyRef = useRef(false);
 
   const fail = useCallback(
@@ -77,6 +85,7 @@ export function useGalleryFeed({ pageSize = 24, pollMs = 20_000 }: Options = {})
       (page) => {
         if (!active) return;
         pageRef.current = 1;
+        syncedRef.current = page.items[0]?.updated ?? EPOCH;
         setPhotos(page.items);
         setHasMore(page.hasMore);
         setStatus('ready');
@@ -101,9 +110,9 @@ export function useGalleryFeed({ pageSize = 24, pollMs = 20_000 }: Options = {})
       if (busyRef.current || document.visibilityState !== 'visible') return;
       busyRef.current = true;
       try {
-        const since = photosRef.current[0]?.updated ?? EPOCH;
-        const updates = await repository.getGalleryUpdates(since);
+        const updates = await repository.getGalleryUpdates(syncedRef.current);
         if (active && updates.length > 0) {
+          syncedRef.current = updates[0].updated;
           const known = new Set(photosRef.current.map((photo) => photo.id));
           setNewCount(updates.filter((photo) => !known.has(photo.id)).length);
           setPhotos((current) => merge(current, updates, 'top'));
@@ -151,5 +160,13 @@ export function useGalleryFeed({ pageSize = 24, pollMs = 20_000 }: Options = {})
     setAttempt((n) => n + 1);
   }, []);
 
-  return { status, photos, error, hasMore, loadingMore, newCount, loadMore: loadMoreStable, retry };
+  const add = useCallback((photo: GalleryPhoto) => {
+    setPhotos((current) => merge(current, [photo], 'top'));
+  }, []);
+
+  const remove = useCallback((id: string) => {
+    setPhotos((current) => current.filter((photo) => photo.id !== id));
+  }, []);
+
+  return { status, photos, error, hasMore, loadingMore, newCount, loadMore: loadMoreStable, retry, add, remove };
 }

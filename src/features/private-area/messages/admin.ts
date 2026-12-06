@@ -79,6 +79,7 @@ const en = {
     saving: 'Saving…',
     saved: 'Saved ✓',
     notSaved: 'Not saved: try again',
+    emptyNotSaved: 'Empty: not saved',
     delete: 'Delete',
     confirmDelete: 'Confirm delete',
   },
@@ -90,13 +91,14 @@ const en = {
     solutionHint: 'Letters and digits only (spaces are removed): one box each for the guests.',
     inPersonScene: 'Its scene is told in person: nothing to set here.',
     noLetter: 'This card has no letter.',
+    autosaved: 'Saved as you type.',
   },
   scenes: {
     title: 'Scenes',
     none: 'No scenes yet: guests cannot play this card.',
     scene: (index: number, card: string) => `Scene ${index} of the ${card}`,
-    saveScene: 'Save scene',
-    saveLabel: (index: number, card: string) => `Save scene ${index} of the ${card}`,
+    autosaved: 'Changes to the scenes are saved as you type.',
+    emptyScene: 'A scene needs its text: an empty one is not saved.',
     deleteLabel: (index: number, card: string) => `Delete scene ${index} of the ${card}`,
     newLabel: (card: string) => `New scene for the ${card}`,
     placeholder: 'New scene, e.g. “The bride\'s mother wearing sunglasses”',
@@ -160,6 +162,7 @@ const en = {
     moved: (rank: string) => `Hint moved to the ${rank}.`,
     hintPlaceholder: 'e.g. “Wears glasses or contact lenses”',
     incomplete: 'Write the name, the surname and all the 13 hints to save.',
+    autosaved: 'Changes are saved as you type; a field left empty is not saved (every person needs all of them).',
   },
   signupCode: {
     game: {
@@ -261,6 +264,7 @@ export const adminMessages: Dictionary<typeof en> = {
       saving: 'Salvataggio…',
       saved: 'Salvato ✓',
       notSaved: 'Non salvato: riprova',
+      emptyNotSaved: 'Vuoto: non salvato',
       delete: 'Elimina',
       confirmDelete: 'Conferma eliminazione',
     },
@@ -272,13 +276,14 @@ export const adminMessages: Dictionary<typeof en> = {
       solutionHint: 'Solo lettere e cifre (gli spazi vengono tolti): una casella ciascuna per gli ospiti.',
       inPersonScene: 'La sua scena viene detta di persona: qui non c\'è nulla da impostare.',
       noLetter: 'Questa carta non ha una lettera.',
+      autosaved: 'Si salva mentre scrivi.',
     },
     scenes: {
       title: 'Scene',
       none: 'Ancora nessuna scena: gli ospiti non possono giocare questa carta.',
       scene: (index, card) => `Scena ${index} (${card})`,
-      saveScene: 'Salva scena',
-      saveLabel: (index, card) => `Salva la scena ${index} (${card})`,
+      autosaved: 'Le modifiche alle scene vengono salvate mentre scrivi.',
+      emptyScene: 'Una scena ha bisogno del suo testo: vuota non viene salvata.',
       deleteLabel: (index, card) => `Elimina la scena ${index} (${card})`,
       newLabel: (card) => `Nuova scena (${card})`,
       placeholder: 'Nuova scena, es. “La mamma della sposa con gli occhiali da sole”',
@@ -342,6 +347,8 @@ export const adminMessages: Dictionary<typeof en> = {
       moved: (rank) => `Indizio spostato su: ${rank}.`,
       hintPlaceholder: 'es. “Porta gli occhiali o le lenti a contatto”',
       incomplete: 'Scrivi il nome, il cognome e tutti i 13 indizi per salvare.',
+      autosaved:
+        'Le modifiche vengono salvate mentre scrivi; un campo lasciato vuoto non viene salvato (ogni persona li richiede tutti).',
     },
     signupCode: {
       game: {
