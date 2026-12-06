@@ -1,12 +1,14 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState } from 'react';
 import formStyles from '../../../components/Form/Form.module.css';
-import { toAdminError, type AdminCard, type AdminCardChanges, type AdminError } from '../../../services/admin';
+import { toAdminError, type AdminCard } from '../../../services/admin';
 import { useMessages } from '../../../i18n';
 import { cardImageUrl, cardName, hasLetters, isFaceCard } from '../../../services/game';
 import { adminMessages } from '../messages/admin';
 import { useAdminRepository } from './AdminRepositoryContext';
+import { AutosaveNote } from './AutosaveNote';
 import { QuestionsEditor } from './QuestionsEditor';
 import { ScenesEditor } from './ScenesEditor';
+import { useAutosave } from './useAutosave';
 import styles from './admin.module.css';
 
 interface AdminCardEditorProps {
@@ -17,7 +19,14 @@ interface AdminCardEditorProps {
   showHeader?: boolean;
 }
 
-/** Edits one card: letter (Ace..10), riddle and solution (clubs), scenes (numbered hearts), quiz (diamonds). */
+/** The fields of a card saved by themselves. */
+type CardField = 'letter' | 'riddle' | 'solution';
+
+/**
+ * Edits one card: letter (Ace..10), riddle and solution (clubs), scenes
+ * (numbered hearts), quiz (diamonds). Every text saves itself once the typing
+ * stops or the field is left (useAutosave), one field at a time.
+ */
 export function AdminCardEditor({ card: initial, onChange, showHeader = true }: AdminCardEditorProps) {
   const repository = useAdminRepository();
   const uid = useId();
@@ -26,14 +35,12 @@ export function AdminCardEditor({ card: initial, onChange, showHeader = true }: 
   const latest = useRef(initial);
   const change = (fields: Partial<AdminCard>) => {
     latest.current = { ...latest.current, ...fields };
+    setCard(latest.current);
     onChange?.(latest.current);
   };
-  const [letter, setLetter] = useState(initial.letter);
-  const [riddle, setRiddle] = useState(initial.riddle ?? '');
-  const [solution, setSolution] = useState(initial.solution ?? '');
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<AdminError | null>(null);
+  // The server's complaint about each field, shown next to it until it is edited.
+  const [errors, setErrors] = useState<Partial<Record<CardField, string>>>({});
+  const [error, setError] = useState<string | null>(null);
 
   const face = isFaceCard(card.rank);
   // Spades have no letters ("guess who"): nothing to set per card.
@@ -42,44 +49,37 @@ export function AdminCardEditor({ card: initial, onChange, showHeader = true }: 
   const messages = useMessages(adminMessages);
   const t = messages.card;
   const name = cardName(card.rank, card.suit);
-
-  // Only what changed is sent.
-  const changes: AdminCardChanges = {};
-  if (withLetter && letter.trim().toUpperCase() !== card.letter) changes.letter = letter;
-  if (hasRiddle && riddle.trim() !== card.riddle) changes.riddle = riddle;
-  if (hasRiddle && solution.replace(/\s+/g, '').toUpperCase() !== card.solution) changes.solution = solution;
-  const dirty = Object.keys(changes).length > 0;
   const editable = withLetter || hasRiddle;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!dirty) return;
-    setSaving(true);
+  /**
+   * Saves one field. Only that field is taken from the answer: the saves of
+   * the fields run side by side, and an older answer must not bring back the
+   * previous value of another field.
+   */
+  const save = (field: CardField) => async (value: string) => {
     setError(null);
     try {
-      const updated = await repository.updateCard(card.id, changes);
-      // Merged into the latest card: its scenes or questions may have changed meanwhile.
-      latest.current = { ...latest.current, ...updated };
-      setCard(latest.current);
-      onChange?.(latest.current);
-      setLetter(updated.letter);
-      setRiddle(updated.riddle ?? '');
-      setSolution(updated.solution ?? '');
-      setSaved(true);
+      const updated = await repository.updateCard(latest.current.id, { [field]: value });
+      change({ [field]: updated[field] });
+      return true;
     } catch (reason) {
-      setError(toAdminError(reason));
-    } finally {
-      setSaving(false);
+      const failure = toAdminError(reason);
+      const message = failure.fieldErrors[field];
+      if (message) setErrors((all) => ({ ...all, [field]: message }));
+      else setError(failure.message);
+      return false;
     }
   };
+  const letter = useAutosave(card.letter, save('letter'));
+  const riddle = useAutosave(card.riddle ?? '', save('riddle'));
+  const solution = useAutosave(card.solution ?? '', save('solution'));
 
-  const fieldError = (field: string) => error?.fieldErrors[field];
-  // Editing clears the previous outcome (saved mark or errors).
-  const touch = <T,>(setter: (value: T) => void) => (value: T) => {
-    setter(value);
-    setSaved(false);
-    setError(null);
+  /** Editing a field clears its error. */
+  const edit = (field: CardField, autosave: ReturnType<typeof useAutosave>) => (value: string) => {
+    autosave.onChange(value);
+    setErrors(({ [field]: _cleared, ...rest }) => rest);
   };
+  const fieldError = (field: CardField) => errors[field];
 
   return (
     <article
@@ -96,19 +96,22 @@ export function AdminCardEditor({ card: initial, onChange, showHeader = true }: 
       )}
 
       {editable ? (
-        <form className={styles.fields} onSubmit={submit} noValidate>
+        <div className={styles.fields}>
+          <p className={styles.hint}>{t.autosaved}</p>
           {withLetter && (
             <div className={`${formStyles.field} ${styles.letterField}`}>
               <label htmlFor={`${uid}-letter`}>{t.letter}</label>
               <input
                 id={`${uid}-letter`}
-                value={letter}
+                value={letter.value}
                 maxLength={1}
                 autoComplete="off"
                 autoCapitalize="characters"
                 aria-invalid={!!fieldError('letter')}
-                onChange={(event) => touch(setLetter)(event.target.value.toUpperCase())}
+                onChange={(event) => edit('letter', letter)(event.target.value.toUpperCase())}
+                onBlur={letter.onBlur}
               />
+              <AutosaveNote status={letter.status} empty={messages.common.emptyNotSaved} />
               {fieldError('letter') && <span className={formStyles.error}>{fieldError('letter')}</span>}
             </div>
           )}
@@ -121,25 +124,29 @@ export function AdminCardEditor({ card: initial, onChange, showHeader = true }: 
                   id={`${uid}-riddle`}
                   rows={3}
                   maxLength={2000}
-                  value={riddle}
+                  value={riddle.value}
                   aria-invalid={!!fieldError('riddle')}
-                  onChange={(event) => touch(setRiddle)(event.target.value)}
+                  onChange={(event) => edit('riddle', riddle)(event.target.value)}
+                  onBlur={riddle.onBlur}
                 />
+                <AutosaveNote status={riddle.status} empty={messages.common.emptyNotSaved} />
                 {fieldError('riddle') && <span className={formStyles.error}>{fieldError('riddle')}</span>}
               </div>
               <div className={formStyles.field}>
                 <label htmlFor={`${uid}-solution`}>{t.solution}</label>
                 <input
                   id={`${uid}-solution`}
-                  value={solution}
+                  value={solution.value}
                   maxLength={24}
                   autoComplete="off"
                   autoCapitalize="characters"
                   spellCheck={false}
                   aria-invalid={!!fieldError('solution')}
                   aria-describedby={`${uid}-solution-hint`}
-                  onChange={(event) => touch(setSolution)(event.target.value)}
+                  onChange={(event) => edit('solution', solution)(event.target.value)}
+                  onBlur={solution.onBlur}
                 />
+                <AutosaveNote status={solution.status} empty={messages.common.emptyNotSaved} />
                 <span id={`${uid}-solution-hint`} className={formStyles.hint}>
                   {t.solutionHint}
                 </span>
@@ -148,20 +155,12 @@ export function AdminCardEditor({ card: initial, onChange, showHeader = true }: 
             </>
           )}
 
-          <div className={styles.saveRow}>
-            <button type="submit" className={formStyles.textButton} disabled={!dirty || saving}>
-              {saving ? messages.common.saving : messages.common.save}
-            </button>
-            <span role="status" className={styles.saved}>
-              {saved && !dirty && messages.common.saved}
-            </span>
-          </div>
-          {error && Object.keys(error.fieldErrors).length === 0 && (
+          {error && (
             <p role="alert" className={styles.error}>
-              {error.message}
+              {error}
             </p>
           )}
-        </form>
+        </div>
       ) : (
         <p className={styles.note}>
           {card.suit === 'hearts' ? t.inPersonScene : t.noLetter}

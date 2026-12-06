@@ -26,7 +26,13 @@ import { AdminRepositoryProvider } from './admin/AdminRepositoryContext';
 import { AdminCardPage } from './admin/AdminCardPage';
 import { AdminSuitPage } from './admin/AdminSuitPage';
 import { OrganisePage } from './admin/OrganisePage';
-import { AdminError, type AdminCard, type AdminPerson, type AdminRepository } from '../../services/admin';
+import {
+  AdminError,
+  type AdminCard,
+  type AdminPerson,
+  type AdminRepository,
+  type PersonFields,
+} from '../../services/admin';
 import { RiddlePage } from './pages/RiddlePage';
 import { SuitPage } from './pages/SuitPage';
 
@@ -1415,24 +1421,31 @@ describe('private area', () => {
       expect(router.state.location.pathname).toBe('/area');
     });
 
-    it('edits the letter, riddle and solution of a club, sending only the changes', async () => {
+    it('saves the letter, riddle and solution of a club by themselves, one field at a time', async () => {
       const admin = createFakeAdmin();
       const router = renderArea(await loggedInAdmin(), '/area/admin/cards/clubs/2', createFakeGame(), admin);
       const user = userEvent.setup();
 
       const two = await screen.findByRole('article', { name: '2 of clubs' });
       expect(screen.getByText('Still to set: the solution.')).toBeInTheDocument();
-      const save = within(two).getByRole('button', { name: 'Save' });
-      expect(save).toBeDisabled();
+      // No Save button: the texts save themselves.
+      expect(within(two).queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+      expect(within(two).getByText('Saved as you type.')).toBeInTheDocument();
 
+      // Once the typing stops...
       await user.clear(within(two).getByLabelText('Secret letter'));
+      expect(within(two).getByText('Empty: not saved')).toBeInTheDocument();
       await user.type(within(two).getByLabelText('Secret letter'), 'z');
+      await waitFor(() => expect(admin.updateCard).toHaveBeenCalledWith('c2', { letter: 'Z' }), { timeout: 3000 });
+      // ...or at once when the field is left.
       await user.type(within(two).getByLabelText('Solution'), 'big apple');
-      await user.click(save);
-
-      expect(admin.updateCard).toHaveBeenCalledWith('c2', { letter: 'Z', solution: 'big apple' });
-      expect(await within(two).findByText('Saved ✓')).toBeInTheDocument();
-      expect(within(two).getByLabelText('Solution')).toHaveValue('BIGAPPLE');
+      await user.tab();
+      await waitFor(() => expect(admin.updateCard).toHaveBeenCalledWith('c2', { solution: 'big apple' }));
+      expect(admin.updateCard).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(within(two).getByLabelText('Solution')).toHaveValue('BIGAPPLE'));
+      // The answer of the solution (the whole card, with the letter as first loaded) does not undo the letter.
+      expect(within(two).getByLabelText('Secret letter')).toHaveValue('Z');
+      expect(within(two).getAllByText('Saved ✓')).toHaveLength(2);
       // Nothing missing any more: the page says so at once.
       expect(screen.getByText('Everything is set on this card ✓')).toBeInTheDocument();
 
@@ -1462,8 +1475,9 @@ describe('private area', () => {
       const user = userEvent.setup();
       const two = await screen.findByRole('article', { name: '2 of clubs' });
       await user.type(within(two).getByLabelText('Solution'), 'pear');
-      await user.click(within(two).getByRole('button', { name: 'Save' }));
+      await user.tab();
       expect(await within(two).findByText('Invalid value format.')).toBeInTheDocument();
+      expect(within(two).getByText('Not saved: try again')).toBeInTheDocument();
       expect(within(two).getByLabelText('Solution')).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getByText('Still to set: the solution.')).toBeInTheDocument();
 
@@ -1478,11 +1492,15 @@ describe('private area', () => {
       const user = userEvent.setup();
 
       const three = await screen.findByRole('article', { name: '3 of hearts' });
+      // Edits save themselves once the typing stops: no Save buttons.
+      expect(within(three).queryByRole('button', { name: /Save/ })).not.toBeInTheDocument();
       const scene = within(three).getByLabelText('Scene 1 of the 3 of hearts');
       await user.clear(scene);
+      expect(within(three).getByText('A scene needs its text: an empty one is not saved.')).toBeInTheDocument();
       await user.type(scene, 'A juggler');
-      await user.click(within(three).getByRole('button', { name: 'Save scene 1 of the 3 of hearts' }));
-      expect(admin.updateScene).toHaveBeenCalledWith('s3', 'A juggler');
+      await waitFor(() => expect(admin.updateScene).toHaveBeenCalledWith('s3', 'A juggler'), { timeout: 3000 });
+      expect(admin.updateScene).toHaveBeenCalledTimes(1);
+      expect(await within(three).findByText('Saved ✓')).toBeInTheDocument();
 
       await user.type(within(three).getByLabelText('New scene for the 3 of hearts'), 'Three hats on one head');
       await user.click(within(three).getByRole('button', { name: 'Add scene' }));
@@ -1602,13 +1620,51 @@ describe('private area', () => {
       expect(hintOf('Queen')).toHaveValue('Giulia hint 11');
       expect(hintOf('King')).toHaveValue('Giulia hint 12');
 
-      await user.click(within(giulia).getByRole('button', { name: 'Save' }));
+      // Every move is saved at once, in order: the last save has the final order.
       const hints = adminPeople[0].hints;
-      expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
-        firstName: 'Giulia',
-        lastName: 'Bianchi',
-        hints: [hints[1], hints[2], hints[0], ...hints.slice(3, 10), hints[12], hints[10], hints[11]],
+      await waitFor(() =>
+        expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
+          firstName: 'Giulia',
+          lastName: 'Bianchi',
+          hints: [hints[1], hints[2], hints[0], ...hints.slice(3, 10), hints[12], hints[10], hints[11]],
+        }),
+      );
+      expect(admin.updatePerson).toHaveBeenCalledTimes(4);
+    });
+
+    it('sends the saves of a person one at a time, each with everything written so far', async () => {
+      const answers: (() => void)[] = [];
+      const admin = createFakeAdmin({
+        updatePerson: vi.fn(
+          (personId: string, person: PersonFields) =>
+            new Promise<AdminPerson>((resolve) =>
+              answers.push(() => resolve({ ...adminPeople.find((item) => item.id === personId)!, ...person })),
+            ),
+        ),
       });
+      renderArea(await loggedInAdmin(), '/area/admin/spades', createFakeGame(), admin);
+      const user = userEvent.setup();
+      const section = await screen.findByRole('region', { name: 'Guess who: the people to find' });
+      const giulia = (await within(section).findByText('Giulia Bianchi')).closest('details')!;
+      await user.click(within(giulia).getByText('Giulia Bianchi'));
+
+      await user.type(within(giulia).getByLabelText('King'), '!');
+      await user.tab();
+      await waitFor(() => expect(admin.updatePerson).toHaveBeenCalledTimes(1));
+      // A second change while the first save is on its way: it waits for it.
+      await user.type(within(giulia).getByLabelText('Name'), 'na');
+      await user.tab();
+      expect(admin.updatePerson).toHaveBeenCalledTimes(1);
+
+      await act(async () => answers[0]());
+      await waitFor(() => expect(admin.updatePerson).toHaveBeenCalledTimes(2));
+      expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
+        firstName: 'Giuliana',
+        lastName: 'Bianchi',
+        hints: [...adminPeople[0].hints.slice(0, 12), `${adminPeople[0].hints[12]}!`],
+      });
+      await act(async () => answers[1]());
+      expect(await within(section).findByText('Giuliana Bianchi')).toBeInTheDocument();
     });
 
     it('edits the people of the spades guess who, with their 13 hints', async () => {
@@ -1626,24 +1682,47 @@ describe('private area', () => {
       const giulia = within(section).getByText('Giulia Bianchi').closest('details')!;
       await user.click(within(giulia).getByText('Giulia Bianchi'));
       expect(within(giulia).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      // Saved as it is typed, the whole person each time: no Save button.
+      expect(within(giulia).queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
       const king = within(giulia).getByLabelText('King');
       await user.clear(king);
+      // Every person needs all the hints: an empty one is not saved.
+      expect(within(giulia).getByText('Empty: not saved')).toBeInTheDocument();
       await user.type(king, 'Was born in winter');
-      await user.click(within(giulia).getByRole('button', { name: 'Save' }));
-      expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
-        firstName: 'Giulia',
-        lastName: 'Bianchi',
-        hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
-      });
+      await waitFor(
+        () =>
+          expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
+            firstName: 'Giulia',
+            lastName: 'Bianchi',
+            hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
+          }),
+        { timeout: 3000 },
+      );
+      expect(admin.updatePerson).toHaveBeenCalledTimes(1);
       expect(await within(giulia).findByText('Saved ✓')).toBeInTheDocument();
+      // Then the surname, left at once: sent with the new hint, not the old one.
+      const surname = within(giulia).getByLabelText('Surname');
+      await user.clear(surname);
+      await user.type(surname, 'Verdi');
+      await user.tab();
+      await waitFor(() =>
+        expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
+          firstName: 'Giulia',
+          lastName: 'Verdi',
+          hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
+        }),
+      );
+      expect(await within(section).findByText('Giulia Verdi')).toBeInTheDocument();
 
       // Mario was never given: two-step delete.
       const mario = within(section).getByText('Mario Rossi').closest('details')!;
+      const calls = vi.mocked(admin.updatePerson).mock.calls.length;
       await user.click(within(mario).getByText('Mario Rossi'));
       await user.click(within(mario).getByRole('button', { name: 'Delete' }));
       await user.click(within(mario).getByRole('button', { name: 'Confirm delete' }));
       expect(admin.deletePerson).toHaveBeenCalledWith('p2');
       await waitFor(() => expect(within(section).queryByText('Mario Rossi')).not.toBeInTheDocument());
+      expect(admin.updatePerson).toHaveBeenCalledTimes(calls);
 
       // A new person needs the name, the surname and all 13 hints.
       const added = within(section).getByText('+ Add a person').closest('details')!;
