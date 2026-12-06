@@ -5,6 +5,8 @@ import { CardHeader } from '../../../../components/InfoCard/CardHeader';
 import { buildPhrase, hasLetters, type PlayingCard, type Suit } from '../../../../services/game';
 import { useGameRepository } from '../../game/GameRepositoryContext';
 import { useSuitCards } from '../../game/useGameProgress';
+import { usePlayStatus } from '../../game/usePlayStatus';
+import { PausedNotice } from '../PausedNotice/PausedNotice';
 import { SUIT_META } from '../../game/suits';
 import { AREA_HOME } from '../../guards';
 import { FlipCard } from '../FlipCard/FlipCard';
@@ -32,6 +34,8 @@ export function SuitCollection({ suit, afterRules, renderCardAction, footer }: S
   const { label, symbol } = SUIT_META[suit];
   const t = useMessages(gameMessages);
   const query = useSuitCards(suit);
+  // Closed for this user: the rules and the cards stay, the play buttons go (the server refuses play too).
+  const play = usePlayStatus();
   const cards = query.status === 'success' ? query.data : undefined;
   const letters = hasLetters(suit);
   const phrase = useMemo(() => (cards && letters ? buildPhrase(cards) : ''), [cards, letters]);
@@ -48,6 +52,7 @@ export function SuitCollection({ suit, afterRules, renderCardAction, footer }: S
         {letters ? t.collection.introLetters : t.collection.introStars}
       </p>
       <SuitRules suit={suit} />
+      <PausedNotice status={play} />
       {afterRules}
 
       {query.status === 'loading' && (
@@ -77,7 +82,7 @@ export function SuitCollection({ suit, afterRules, renderCardAction, footer }: S
             {cards.map((card) => (
               <li key={card.id}>
                 <FlipCard card={card} />
-                {renderCardAction?.(card, query.refresh, cards)}
+                {play.canPlay && renderCardAction?.(card, query.refresh, cards)}
               </li>
             ))}
           </ul>

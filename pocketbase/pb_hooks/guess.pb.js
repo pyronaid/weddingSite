@@ -27,6 +27,7 @@ routerAdd(
   'POST',
   '/api/game/guess/solve',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const guess = require(`${__hooks}/lib/guess.js`);
     return e.json(200, guess.solve(e.app, e.auth.id, e.requestInfo().body));
   },
@@ -37,6 +38,7 @@ routerAdd(
   'POST',
   '/api/game/guess/{cardId}',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const guess = require(`${__hooks}/lib/guess.js`);
     const card = guess.findGuessCard(e.app, e.request.pathValue('cardId'));
     return e.json(200, guess.cardView(e.app, e.auth, card));
@@ -48,6 +50,7 @@ routerAdd(
   'POST',
   '/api/game/guess/{cardId}/selfie',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const guess = require(`${__hooks}/lib/guess.js`);
     const card = guess.findGuessCard(e.app, e.request.pathValue('cardId'));
     let files = [];
@@ -65,6 +68,7 @@ routerAdd(
   'POST',
   '/api/game/guess/{cardId}/confirm',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const guess = require(`${__hooks}/lib/guess.js`);
     const card = guess.findGuessCard(e.app, e.request.pathValue('cardId'));
     return e.json(200, guess.confirmPrevious(e.app, e.auth, card));

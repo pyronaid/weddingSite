@@ -143,6 +143,7 @@ function createFakeGame(overrides: Partial<GameRepository> = {}): GameRepository
     ),
     getGuessStatus: vi.fn(async () => guessStatus),
     getLettersHint: vi.fn(async () => null),
+    getPlayStatus: vi.fn(async () => ({ enabled: true, canPlay: true })),
     getGuessCard: vi.fn(async (cardId: string) => openGuessCard(Number(cardId.replace('spades', '')))),
     uploadSelfie: vi.fn(async (cardId: string) => collectedGuessCard(Number(cardId.replace('spades', '')), false)),
     confirmPreviousSelfie: vi.fn(async (cardId: string) => collectedGuessCard(Number(cardId.replace('spades', '')), true)),
@@ -248,8 +249,13 @@ function createFakeAdmin(overrides: Partial<AdminRepository> = {}): AdminReposit
       ...person,
     })),
     deletePerson: vi.fn(async () => {}),
-    getSettings: vi.fn(async () => ({ signupCode: '#wedding', superAdminSignupCode: '' })),
-    updateSettings: vi.fn(async (changes) => ({ signupCode: '#wedding', superAdminSignupCode: '', ...changes })),
+    getSettings: vi.fn(async () => ({ signupCode: '#wedding', superAdminSignupCode: '', gameEnabled: true })),
+    updateSettings: vi.fn(async (changes) => ({
+      signupCode: '#wedding',
+      superAdminSignupCode: '',
+      gameEnabled: true,
+      ...changes,
+    })),
     listUsers: vi.fn(async () => ({ items: [], page: 1, perPage: 20, totalItems: 0, totalPages: 1 })),
     setUserSuits: vi.fn(),
     getRiddleCodes: vi.fn(async () => []),
@@ -600,6 +606,43 @@ describe('private area', () => {
         renderArea(await loggedIn(), '/area/riddles/nope', game);
         expect(await screen.findByRole('alert')).toHaveTextContent(/does not exist/i);
         expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+      });
+    });
+
+    describe('game closed by the super admins', () => {
+      const closed = { enabled: false, canPlay: false };
+
+      it('tells the guests on the dashboard and keeps the four suits', async () => {
+        renderArea(await loggedIn(), '/area', createFakeGame({ getPlayStatus: vi.fn(async () => closed) }));
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: /Hearts|Diamonds|Spades|Clubs/ }).length).toBeGreaterThanOrEqual(4);
+      });
+
+      it('keeps the rules and the cards of a suit, without the play buttons', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/suits/hearts', game);
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '6 of hearts, collected' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Photo challenge for/ })).not.toBeInTheDocument();
+      });
+
+      it('hides the final guess of the spades too', async () => {
+        const game = createFakeGame({
+          getPlayStatus: vi.fn(async () => closed),
+          getGuessStatus: vi.fn(async () => ({ ...guessStatus, complete: true, lengths: { firstName: 6, lastName: 7 } })),
+        });
+        renderArea(await loggedIn(), '/area/suits/spades', game);
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        await screen.findByRole('button', { name: '6 of spades, collected' });
+        expect(screen.queryByRole('region', { name: 'Guess who' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Hints? (and selfie )?of the/ })).not.toBeInTheDocument();
+      });
+
+      it('lets organisers and super admins play on, telling them it is closed for the guests', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => ({ enabled: false, canPlay: true })) });
+        renderArea(await loggedIn(), '/area/suits/hearts', game);
+        expect(await screen.findByText(/The game is closed for the guests: you can still play/)).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Photo challenge for the 5 of hearts' })).toBeInTheDocument();
       });
     });
 

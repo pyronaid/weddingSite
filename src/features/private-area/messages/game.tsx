@@ -30,6 +30,11 @@ const en = {
     collected: (count: number, total: number) => `${count}/${total} cards collected`,
     list: (suit: string) => `${suit} cards`,
   },
+  paused: {
+    guests:
+      'The game is paused for now: you can look at the rules and at the cards you have collected, but not play. It will open again soon!',
+    organisers: 'The game is closed for the guests: you can still play, to test the cards.',
+  },
   phrase: {
     caption: 'Secret phrase',
     summary: (phrase: string, found: number, total: number) => `${phrase} — ${found} of ${total} letters found`,
@@ -201,6 +206,11 @@ export const gameMessages: Dictionary<typeof en> = {
       loading: 'Sto mescolando le tue carte…',
       collected: (count, total) => `${count}/${total} carte raccolte`,
       list: (suit) => `Carte di ${suit.toLowerCase()}`,
+    },
+    paused: {
+      guests:
+        'Il gioco è in pausa per ora: puoi guardare le regole e le carte che hai raccolto, ma non giocare. Riaprirà presto!',
+      organisers: 'Il gioco è chiuso per gli ospiti: tu puoi ancora giocare, per provare le carte.',
     },
     phrase: {
       caption: 'Frase segreta',

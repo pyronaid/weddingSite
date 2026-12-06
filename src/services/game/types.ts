@@ -29,6 +29,14 @@ export interface PlayingCard {
   letter: string | null;
 }
 
+/** The super admins can close the game for the guests (Site settings → Sign-up code). */
+export interface PlayStatus {
+  /** Open for everybody. */
+  enabled: boolean;
+  /** This user can play now (always, for organisers and super admins). */
+  canPlay: boolean;
+}
+
 /** A riddle, reached from the QR code printed on a card poster. */
 export interface Riddle {
   suit: Suit;
@@ -203,9 +211,12 @@ export interface GameRepository {
    * all its numbered cards (Ace to 10); null before that, or when there is none.
    */
   getLettersHint(suit: Suit): Promise<string | null>;
+  /** Whether the game is open, and whether this user can play (organisers can while it is closed). */
+  getPlayStatus(): Promise<PlayStatus>;
 }
 
 export type GameErrorCode =
+  | 'paused'
   | 'unauthenticated'
   | 'not_found'
   | 'invalid_photo'

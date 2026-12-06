@@ -14,6 +14,7 @@ import {
   type PhotoDraw,
   type QuizAnswerResult,
   type QuizDraw,
+  type PlayStatus,
   type QuizStatus,
   type PlayingCard,
   type Riddle,
@@ -315,6 +316,15 @@ export class PocketBaseGameRepository implements GameRepository {
         method: 'GET',
       });
       return data.hint || null;
+    } catch (error) {
+      throw toGameError(error);
+    }
+  }
+
+  async getPlayStatus(): Promise<PlayStatus> {
+    this.requireUserId();
+    try {
+      return await this.pb.send<PlayStatus>('/api/game/status', { method: 'GET' });
     } catch (error) {
       throw toGameError(error);
     }

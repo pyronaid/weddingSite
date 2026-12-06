@@ -29,8 +29,8 @@
  *   GET    /api/admin/prints/riddles            clubs with the secret code of their poster (super admins)
  *   GET    /api/admin/prints/designs/{kind}     saved choices of a designer: logo, invitation, website (super admins)
  *   PUT    /api/admin/prints/designs/{kind}     {design}: saves them, last save wins (super admins)
- *   GET    /api/admin/settings                  {signupCode, superAdminSignupCode}
- *   PATCH  /api/admin/settings                  {signupCode?, superAdminSignupCode?}
+ *   GET    /api/admin/settings                  {signupCode, superAdminSignupCode, gameEnabled}
+ *   PATCH  /api/admin/settings                  {signupCode?, superAdminSignupCode?, gameEnabled?}
  */
 
 routerAdd(
@@ -118,11 +118,12 @@ routerAdd(
   '/api/admin/settings',
   (e) => {
     const admin = require(`${__hooks}/lib/admin.js`);
-    const { getSetting } = require(`${__hooks}/lib/settings.js`);
+    const { gameEnabled, getSetting } = require(`${__hooks}/lib/settings.js`);
     admin.requireSuperAdmin(e);
     return e.json(200, {
       signupCode: getSetting(e.app, 'signup_code', ''),
       superAdminSignupCode: getSetting(e.app, 'superadmin_signup_code', ''),
+      gameEnabled: gameEnabled(e.app),
     });
   },
   $apis.requireAuth('users'),
@@ -133,7 +134,7 @@ routerAdd(
   '/api/admin/settings',
   (e) => {
     const admin = require(`${__hooks}/lib/admin.js`);
-    const { checkSignupCodes, getSetting, setSetting } = require(`${__hooks}/lib/settings.js`);
+    const { checkSignupCodes, gameEnabled, getSetting, setSetting } = require(`${__hooks}/lib/settings.js`);
     admin.requireSuperAdmin(e);
 
     // Either code, or both: the one not sent stays as it is, and the pair is checked.
@@ -157,7 +158,9 @@ routerAdd(
     }
     setSetting(e.app, 'signup_code', signupCode);
     setSetting(e.app, 'superadmin_signup_code', superAdminSignupCode);
-    return e.json(200, { signupCode, superAdminSignupCode });
+    // Open or close the game for the guests (organisers and super admins can always play).
+    if (typeof body.gameEnabled === 'boolean') setSetting(e.app, 'game_enabled', body.gameEnabled ? 'true' : 'false');
+    return e.json(200, { signupCode, superAdminSignupCode, gameEnabled: gameEnabled(e.app) });
   },
   $apis.requireAuth('users'),
 );

@@ -142,6 +142,8 @@ export interface AdminSettings {
   signupCode: string;
   /** Code that makes the new account a super admin; empty: nobody can sign up as one. */
   superAdminSignupCode: string;
+  /** Guests can play the card game (organisers and super admins always can). */
+  gameEnabled: boolean;
 }
 
 /** Organisers' operations; every one is checked by the server (the suits of `admin_suits`, or a super admin). */

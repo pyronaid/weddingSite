@@ -13,6 +13,7 @@ routerAdd(
   'GET',
   '/api/game/riddles/{code}',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const riddles = require(`${__hooks}/lib/riddles.js`);
     const card = riddles.findRiddleCard(e.app, e.request.pathValue('code'));
     const collected = riddles.isCollected(e.app, e.auth.id, card.id);
@@ -25,6 +26,7 @@ routerAdd(
   'POST',
   '/api/game/riddles/{code}/solve',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const riddles = require(`${__hooks}/lib/riddles.js`);
     const card = riddles.findRiddleCard(e.app, e.request.pathValue('code'));
     const answer = riddles.normalize(e.requestInfo().body.answer);

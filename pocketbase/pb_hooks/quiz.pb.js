@@ -24,6 +24,7 @@ routerAdd(
   'POST',
   '/api/game/quiz/{cardId}/question',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const quiz = require(`${__hooks}/lib/quiz.js`);
     const card = quiz.findQuizCard(e.app, e.request.pathValue('cardId'));
     return e.json(200, quiz.getQuestion(e.app, e.auth.id, card));
@@ -35,6 +36,7 @@ routerAdd(
   'POST',
   '/api/game/quiz/{cardId}/answer',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const quiz = require(`${__hooks}/lib/quiz.js`);
     const card = quiz.findQuizCard(e.app, e.request.pathValue('cardId'));
     const body = e.requestInfo().body;

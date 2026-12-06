@@ -207,8 +207,13 @@ function fakeAdmin(overrides: Partial<AdminRepository> = {}, designs: DesignStor
     addPerson: fail,
     updatePerson: fail,
     deletePerson: fail,
-    getSettings: vi.fn(async () => ({ signupCode: '#wedding', superAdminSignupCode: '' })),
-    updateSettings: vi.fn(async (changes) => ({ signupCode: '#wedding', superAdminSignupCode: '', ...changes })),
+    getSettings: vi.fn(async () => ({ signupCode: '#wedding', superAdminSignupCode: '', gameEnabled: true })),
+    updateSettings: vi.fn(async (changes) => ({
+      signupCode: '#wedding',
+      superAdminSignupCode: '',
+      gameEnabled: true,
+      ...changes,
+    })),
     listUsers: vi.fn(async (query: string, page: number) => listGuests(query, page)),
     getRiddleCodes: vi.fn(async () =>
       Array.from({ length: 13 }, (_, i) => ({
@@ -543,6 +548,23 @@ describe('site settings (super admin)', () => {
       signupCode: '#Sposi2027',
     });
     expect(await screen.findByText('Saved ✓')).toBeInTheDocument();
+  });
+
+  it('opens and closes the card game for the guests, saved at once', async () => {
+    const admin = fakeAdmin();
+    renderPage(fakeRepository(), vi.fn(), '/area/site/signup-code', admin);
+    const user = userEvent.setup();
+    const game = await screen.findByRole('switch', { name: 'Guests can play' });
+    await waitFor(() => expect(game).toBeEnabled());
+    expect(game).toBeChecked();
+    expect(screen.getByText('Open: every guest can play the cards.')).toBeInTheDocument();
+    await user.click(game);
+    expect(admin.updateSettings).toHaveBeenCalledWith({ gameEnabled: false });
+    expect(await screen.findByText(/^Closed: guests see the four suits, the rules and their cards/)).toBeInTheDocument();
+    expect(game).not.toBeChecked();
+    await user.click(game);
+    expect(admin.updateSettings).toHaveBeenLastCalledWith({ gameEnabled: true });
+    expect(await screen.findByText('Open: every guest can play the cards.')).toBeInTheDocument();
   });
 
   describe('super-admin sign-up code', () => {

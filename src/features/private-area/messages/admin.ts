@@ -162,6 +162,12 @@ const en = {
     incomplete: 'Write the name, the surname and all the 13 hints to save.',
   },
   signupCode: {
+    game: {
+      title: 'Card game',
+      label: 'Guests can play',
+      on: 'Open: every guest can play the cards.',
+      off: 'Closed: guests see the four suits, the rules and their cards, but cannot play. Organisers and super admins can still play, to test the cards.',
+    },
     title: 'Sign-up secret code',
     label: 'Code guests need to create an account',
     hint: 'Capital letters and spaces around it do not matter. Changing it does not affect existing accounts.',
@@ -338,6 +344,12 @@ export const adminMessages: Dictionary<typeof en> = {
       incomplete: 'Scrivi il nome, il cognome e tutti i 13 indizi per salvare.',
     },
     signupCode: {
+      game: {
+        title: 'Gioco delle carte',
+        label: 'Gli ospiti possono giocare',
+        on: 'Aperto: tutti gli ospiti possono giocare con le carte.',
+        off: 'Chiuso: gli ospiti vedono i quattro semi, le regole e le loro carte, ma non possono giocare. Organizzatori e super admin possono ancora giocare, per provare le carte.',
+      },
       title: 'Codice segreto per la registrazione',
       label: 'Codice che gli ospiti devono inserire per creare un account',
       hint: 'Maiuscole e spazi intorno non contano. Cambiarlo non ha effetto sugli account esistenti.',

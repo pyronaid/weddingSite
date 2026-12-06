@@ -76,6 +76,15 @@ describe('PocketBaseGameRepository', () => {
     expect(error).toMatchObject({ code: 'unauthenticated' });
   });
 
+  it('tells a closed game (423) apart from an expired session: no logout', async () => {
+    pb.authStore.save(fakeToken(), user);
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ status: 423, message: 'Paused.', data: {} }), { status: 423 }),
+    );
+    const error = await new PocketBaseGameRepository(pb).getPlayStatus().catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'paused' });
+  });
+
   it('lists the cards of a suit with the collected state and revealed letters', async () => {
     pb.authStore.save(fakeToken(), user);
     fetchMock.mockImplementation(async (url: string) =>

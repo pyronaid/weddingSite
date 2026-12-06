@@ -18,6 +18,7 @@ routerAdd(
   'POST',
   '/api/game/photos/{cardId}/draw',
   (e) => {
+    require(`${__hooks}/lib/settings.js`).requirePlaying(e);
     const photos = require(`${__hooks}/lib/photos.js`);
     const card = photos.findPhotoCard(e.app, e.request.pathValue('cardId'));
     const submission = photos.drawScene(e.app, e.auth, card);
@@ -32,6 +33,8 @@ routerAdd(
 // Superusers may remove a photo from the admin UI (moderation).
 onRecordUpdateRequest((e) => {
   if (e.hasSuperuserAuth()) return e.next();
+  // Uploading a photo is playing: not while the game is closed.
+  require(`${__hooks}/lib/settings.js`).requirePlaying(e);
   const { t } = require(`${__hooks}/lib/i18n.js`);
 
   // A just-uploaded file is still pending here.
