@@ -11,7 +11,7 @@ import styles from './admin.module.css';
 const loadSettings = (repository: AdminRepository) => repository.getSettings();
 
 /**
- * The sign-up secret codes: the guests' one, and the one that makes the new
+ * The card game's switch (open or closed for the guests), then the sign-up secret codes: the guests' one, and the one that makes the new
  * account a super admin (empty: closed). Each is saved on its own; the server
  * checks them as a pair (the two must differ).
  */
@@ -38,6 +38,7 @@ export function SignupCodeForm() {
 
   return (
     <>
+      <GameSwitch current={current} onSaved={setLatest} />
       <CodeForm
         id="signup-code"
         field="signupCode"
@@ -71,7 +72,7 @@ export function SignupCodeForm() {
 
 interface CodeFormProps {
   id: string;
-  field: keyof AdminSettings;
+  field: 'signupCode' | 'superAdminSignupCode';
   title: string;
   label: string;
   hint: string;
@@ -146,6 +147,64 @@ function CodeForm({ id, field, title, label, hint, save, current, onSaved, allow
           {saved && messages.common.saved}
         </p>
       </form>
+    </section>
+  );
+}
+
+/**
+ * Opens or closes the card game for the guests, saved at once. Closed, they
+ * still see the four suits, the rules and their cards, but cannot play (the
+ * server refuses it); organisers and super admins can still play, to test.
+ */
+function GameSwitch({
+  current,
+  onSaved,
+}: {
+  current: AdminSettings | null;
+  onSaved: (settings: AdminSettings) => void;
+}) {
+  const repository = useAdminRepository();
+  const messages = useMessages(adminMessages);
+  const t = messages.signupCode.game;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const enabled = current?.gameEnabled ?? true;
+
+  const toggle = async (gameEnabled: boolean) => {
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await repository.updateSettings({ gameEnabled }));
+    } catch (reason) {
+      setError(toAdminError(reason).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className={styles.panel} aria-labelledby="game-switch-title">
+      <h3 id="game-switch-title" className={styles.panelTitle}>
+        {t.title}
+      </h3>
+      <label className={styles.switch}>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={enabled}
+          disabled={current === null || saving}
+          onChange={(event) => void toggle(event.target.checked)}
+        />
+        <span>{t.label}</span>
+      </label>
+      <p role="status" className={enabled ? styles.saved : styles.warning}>
+        {enabled ? t.on : t.off}
+      </p>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
     </section>
   );
 }

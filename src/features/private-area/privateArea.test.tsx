@@ -142,6 +142,8 @@ function createFakeGame(overrides: Partial<GameRepository> = {}): GameRepository
         : { correct: false as const, stale: false, question: quizQuestion('q2'), status: { ...fullLives, lives: 2 } },
     ),
     getGuessStatus: vi.fn(async () => guessStatus),
+    getLettersHint: vi.fn(async () => null),
+    getPlayStatus: vi.fn(async () => ({ enabled: true, canPlay: true })),
     getGuessCard: vi.fn(async (cardId: string) => openGuessCard(Number(cardId.replace('spades', '')))),
     uploadSelfie: vi.fn(async (cardId: string) => collectedGuessCard(Number(cardId.replace('spades', '')), false)),
     confirmPreviousSelfie: vi.fn(async (cardId: string) => collectedGuessCard(Number(cardId.replace('spades', '')), true)),
@@ -239,14 +241,21 @@ function createFakeAdmin(overrides: Partial<AdminRepository> = {}): AdminReposit
     })),
     deleteAnswer: vi.fn(async () => adminDiamonds[4].questions![0]),
     getPeople: vi.fn(async () => adminPeople),
+    getLettersHint: vi.fn(async (suit: Suit) => (suit === 'clubs' ? 'Look for the tallest one' : '')),
+    setLettersHint: vi.fn(async (_suit: Suit, text: string) => text.trim()),
     addPerson: vi.fn(async (person) => ({ ...person, id: 'p3', assigned: 0, found: 0 })),
     updatePerson: vi.fn(async (personId: string, person) => ({
       ...adminPeople.find((item) => item.id === personId)!,
       ...person,
     })),
     deletePerson: vi.fn(async () => {}),
-    getSettings: vi.fn(async () => ({ signupCode: '#wedding', superAdminSignupCode: '' })),
-    updateSettings: vi.fn(async (changes) => ({ signupCode: '#wedding', superAdminSignupCode: '', ...changes })),
+    getSettings: vi.fn(async () => ({ signupCode: '#wedding', superAdminSignupCode: '', gameEnabled: true })),
+    updateSettings: vi.fn(async (changes) => ({
+      signupCode: '#wedding',
+      superAdminSignupCode: '',
+      gameEnabled: true,
+      ...changes,
+    })),
     listUsers: vi.fn(async () => ({ items: [], page: 1, perPage: 20, totalItems: 0, totalPages: 1 })),
     setUserSuits: vi.fn(),
     getRiddleCodes: vi.fn(async () => []),
@@ -444,6 +453,35 @@ describe('private area', () => {
       expect(screen.getByRole('button', { name: `6 of ${suit}, collected` })).toBeInTheDocument();
       expect(screen.getByText(/-----N---- — 1 of 10 letters found/)).toBeInTheDocument();
       expect(game.getSuitCards).toHaveBeenCalledWith(suit);
+      // Not all the letters yet: the hint is not even asked for.
+      expect(game.getLettersHint).not.toHaveBeenCalled();
+      expect(screen.queryByText('Hint:')).not.toBeInTheDocument();
+    });
+
+    it("shows the organisers' hint under the secret phrase once every letter is found", async () => {
+      const complete = suitCards('diamonds').map((card) => ({
+        ...card,
+        collected: card.rank <= 10,
+        letter: card.rank <= 10 ? 'ABCDEFGHIJ'[card.rank - 1] : null,
+      }));
+      const game = createFakeGame({
+        getSuitCards: vi.fn(async () => complete),
+        getLettersHint: vi.fn(async () => 'Always the first on the dance floor'),
+      });
+      renderArea(await loggedIn(), '/area/suits/diamonds', game);
+      const phrase = (await screen.findByText(/ABCDEFGHIJ — 10 of 10 letters found/)).closest('figure')!;
+      expect(await within(phrase).findByText('Always the first on the dance floor')).toBeInTheDocument();
+      expect(within(phrase).getByText('Hint:')).toBeInTheDocument();
+      expect(game.getLettersHint).toHaveBeenCalledWith('diamonds');
+    });
+
+    it('shows nothing more when the suit has no hint', async () => {
+      const complete = suitCards('hearts').map((card) => ({ ...card, collected: card.rank <= 10, letter: 'A' }));
+      const game = createFakeGame({ getSuitCards: vi.fn(async () => complete) });
+      renderArea(await loggedIn(), '/area/suits/hearts', game);
+      await screen.findByText(/10 of 10 letters found/);
+      await waitFor(() => expect(game.getLettersHint).toHaveBeenCalledWith('hearts'));
+      expect(screen.queryByText('Hint:')).not.toBeInTheDocument();
     });
 
     describe('clubs page', () => {
@@ -568,6 +606,43 @@ describe('private area', () => {
         renderArea(await loggedIn(), '/area/riddles/nope', game);
         expect(await screen.findByRole('alert')).toHaveTextContent(/does not exist/i);
         expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+      });
+    });
+
+    describe('game closed by the super admins', () => {
+      const closed = { enabled: false, canPlay: false };
+
+      it('tells the guests on the dashboard and keeps the four suits', async () => {
+        renderArea(await loggedIn(), '/area', createFakeGame({ getPlayStatus: vi.fn(async () => closed) }));
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: /Hearts|Diamonds|Spades|Clubs/ }).length).toBeGreaterThanOrEqual(4);
+      });
+
+      it('keeps the rules and the cards of a suit, without the play buttons', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/suits/hearts', game);
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '6 of hearts, collected' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Photo challenge for/ })).not.toBeInTheDocument();
+      });
+
+      it('hides the final guess of the spades too', async () => {
+        const game = createFakeGame({
+          getPlayStatus: vi.fn(async () => closed),
+          getGuessStatus: vi.fn(async () => ({ ...guessStatus, complete: true, lengths: { firstName: 6, lastName: 7 } })),
+        });
+        renderArea(await loggedIn(), '/area/suits/spades', game);
+        expect(await screen.findByText(/The game is paused for now/)).toBeInTheDocument();
+        await screen.findByRole('button', { name: '6 of spades, collected' });
+        expect(screen.queryByRole('region', { name: 'Guess who' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Hints? (and selfie )?of the/ })).not.toBeInTheDocument();
+      });
+
+      it('lets organisers and super admins play on, telling them it is closed for the guests', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => ({ enabled: false, canPlay: true })) });
+        renderArea(await loggedIn(), '/area/suits/hearts', game);
+        expect(await screen.findByText(/The game is closed for the guests: you can still play/)).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Photo challenge for the 5 of hearts' })).toBeInTheDocument();
       });
     });
 
@@ -1064,6 +1139,29 @@ describe('private area', () => {
       expect(screen.queryByRole('link', { name: /Site settings/ })).not.toBeInTheDocument();
     });
 
+    it('lets the organisers write the letters hint of their suits, saved as they type', async () => {
+      const admin = createFakeAdmin();
+      const router = renderArea(await loggedInAdmin(), '/area/admin/clubs', createFakeGame(), admin);
+      const user = userEvent.setup();
+      const field = await screen.findByLabelText('Letters hint of the clubs');
+      expect(field).toHaveValue('Look for the tallest one');
+      await user.clear(field);
+      await user.type(field, 'Look for the tallest one, with a hat');
+      await waitFor(
+        () => expect(admin.setLettersHint).toHaveBeenCalledWith('clubs', 'Look for the tallest one, with a hat'),
+        { timeout: 3000 },
+      );
+      expect(admin.setLettersHint).toHaveBeenCalledTimes(1);
+      // Emptied: no hint (saved too).
+      await user.clear(field);
+      await user.tab();
+      await waitFor(() => expect(admin.setLettersHint).toHaveBeenLastCalledWith('clubs', ''));
+      // Spades have the people to find instead.
+      await act(() => router.navigate('/area/admin/spades'));
+      await screen.findByRole('region', { name: 'Guess who: the people to find' });
+      expect(screen.queryByLabelText(/Letters hint/)).not.toBeInTheDocument();
+    });
+
     it('frames in red the cards with something missing, and counts what is left', async () => {
       const admin = createFakeAdmin();
       const router = renderArea(await loggedInAdmin(), '/area/admin/clubs', createFakeGame(), admin);
@@ -1265,6 +1363,26 @@ describe('private area', () => {
       await user.click(within(five).getByRole('radio', { name: 'Answer 2 is the correct one' }));
       expect(admin.updateAnswer).toHaveBeenCalledWith('dq5-b', { correct: true });
       await waitFor(() => expect(within(five).getByRole('radio', { name: 'Answer 2 is the correct one' })).toBeChecked());
+
+      // Texts save themselves once the typing stops: no Save buttons.
+      const firstQuestion = within(five).getByRole('group', { name: 'question 1 of the 5 of diamonds' });
+      expect(within(firstQuestion).queryByRole('button', { name: /Save/ })).not.toBeInTheDocument();
+      const question = within(five).getByLabelText('Text of question 1 of the 5 of diamonds');
+      await user.clear(question);
+      expect(within(five).getByText('A question needs its text: an empty one is not saved.')).toBeInTheDocument();
+      await user.type(question, 'Where did they first meet?');
+      await waitFor(() => expect(admin.updateQuestion).toHaveBeenCalledWith('dq5', 'Where did they first meet?'), {
+        timeout: 3000,
+      });
+      // One save for the whole sentence, not one per key.
+      expect(admin.updateQuestion).toHaveBeenCalledTimes(1);
+      expect(await within(five).findAllByText('Saved ✓')).not.toHaveLength(0);
+      // An answer, saved at once when the field is left.
+      const answer = within(five).getByLabelText('Answer 1 of question 1 of the 5 of diamonds');
+      await user.clear(answer);
+      await user.type(answer, 'At school');
+      await user.tab();
+      await waitFor(() => expect(admin.updateAnswer).toHaveBeenCalledWith(expect.any(String), { text: 'At school' }));
 
       await user.type(within(five).getByLabelText('New answer for question 1 of the 5 of diamonds'), 'In Rome');
       await user.click(within(five).getByRole('button', { name: 'Add answer' }));

@@ -29,5 +29,7 @@ export function createGameRepository(): GameRepository {
     uploadSelfie: () => Promise.reject(gameError('not_configured')),
     confirmPreviousSelfie: () => Promise.reject(gameError('not_configured')),
     solveGuess: () => Promise.reject(gameError('not_configured')),
+    getLettersHint: () => Promise.reject(gameError('not_configured')),
+    getPlayStatus: () => Promise.reject(gameError('not_configured')),
   };
 }

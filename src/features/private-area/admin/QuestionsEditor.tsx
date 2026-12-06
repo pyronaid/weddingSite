@@ -4,6 +4,8 @@ import { toAdminError, type AdminQuestion } from '../../../services/admin';
 import { useMessages } from '../../../i18n';
 import { adminMessages } from '../messages/admin';
 import { useAdminRepository } from './AdminRepositoryContext';
+import { AutosaveNote } from './AutosaveNote';
+import { useAutosave } from './useAutosave';
 import styles from './admin.module.css';
 
 interface QuestionsEditorProps {
@@ -20,7 +22,11 @@ const LETTERS = 'ABCDEFGHIJ';
 
 const emptyDraft = () => ({ text: '', answers: ['', '', ''], correct: 0 });
 
-/** The quiz questions of a diamonds card: questions, answers and the correct one. */
+/**
+ * The quiz questions of a diamonds card: questions, answers and the correct
+ * one. Edits of the texts save themselves (useAutosave); adding a question or
+ * an answer has its button, so nothing half-typed is created.
+ */
 export function QuestionsEditor({
   cardId,
   cardName,
@@ -57,6 +63,19 @@ export function QuestionsEditor({
     }
   };
 
+  /** An autosaved text: no "busy" (the buttons stay usable while typing); errors shown as usual. */
+  const autosave = async (action: () => Promise<void>) => {
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (reason) {
+      const failure = toAdminError(reason);
+      setError(Object.values(failure.fieldErrors)[0] ?? failure.message);
+      return false;
+    }
+  };
+
   const replace = (updated: AdminQuestion) =>
     commit((list) => list.map((question) => (question.id === updated.id ? updated : question)));
 
@@ -66,6 +85,7 @@ export function QuestionsEditor({
         {t.title} <span className={styles.count}>({questions.length})</span>
       </p>
       {questions.length === 0 && <p className={styles.warning}>{t.none}</p>}
+      {questions.length > 0 && <p className={styles.hint}>{t.autosaved}</p>}
       {inPerson && questions.length > 0 && (
         <p className={styles.hint}>
           {t.inPerson}
@@ -79,7 +99,7 @@ export function QuestionsEditor({
           label={t.question(index + 1, cardName)}
           number={inPerson ? index + 1 : undefined}
           busy={busy}
-          onSaveText={(text) => run(async () => replace(await repository.updateQuestion(question.id, text)))}
+          onSaveText={(text) => autosave(async () => replace(await repository.updateQuestion(question.id, text)))}
           onDelete={() =>
             run(async () => {
               await repository.deleteQuestion(question.id);
@@ -87,7 +107,9 @@ export function QuestionsEditor({
             })
           }
           onMarkCorrect={(answerId) => run(async () => replace(await repository.updateAnswer(answerId, { correct: true })))}
-          onSaveAnswer={(answerId, text) => run(async () => replace(await repository.updateAnswer(answerId, { text })))}
+          onSaveAnswer={(answerId, text) =>
+            autosave(async () => replace(await repository.updateAnswer(answerId, { text })))
+          }
           onDeleteAnswer={(answerId) => run(async () => replace(await repository.deleteAnswer(answerId)))}
           onAddAnswer={(text) => run(async () => replace(await repository.addAnswer(question.id, { text })))}
         />
@@ -129,14 +151,11 @@ interface QuestionItemProps {
 
 function QuestionItem({ question, label, number, busy, ...actions }: QuestionItemProps) {
   const uid = useId();
-  const [text, setText] = useState<string | null>(null);
-  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
   const [newAnswer, setNewAnswer] = useState('');
   const [confirming, setConfirming] = useState(false);
   const messages = useMessages(adminMessages);
   const t = messages.quiz;
-
-  const textChanged = text !== null && text.trim() !== question.text;
+  const text = useAutosave(question.text, actions.onSaveText);
 
   return (
     <fieldset className={styles.question}>
@@ -150,18 +169,11 @@ function QuestionItem({ question, label, number, busy, ...actions }: QuestionIte
           aria-label={t.text(label)}
           rows={2}
           maxLength={500}
-          value={text ?? question.text}
-          onChange={(event) => setText(event.target.value)}
+          value={text.value}
+          onChange={(event) => text.onChange(event.target.value)}
+          onBlur={text.onBlur}
         />
         <div className={styles.sceneActions}>
-          <button
-            type="button"
-            className={formStyles.textButton}
-            disabled={!textChanged || busy}
-            onClick={async () => (await actions.onSaveText(text!.trim())) && setText(null)}
-          >
-            {t.saveQuestion}
-          </button>
           {confirming ? (
             <button
               type="button"
@@ -184,58 +196,24 @@ function QuestionItem({ question, label, number, busy, ...actions }: QuestionIte
           )}
         </div>
       </div>
+      <AutosaveNote status={text.status} empty={t.emptyQuestion} />
 
       <ul className={styles.answers}>
-        {question.answers.map((answer, index) => {
-          const draft = answerDrafts[answer.id];
-          const changed = draft !== undefined && draft.trim() !== answer.text;
-          return (
-            <li key={answer.id} className={`${styles.answer} ${answer.correct ? styles.correct : ''}`}>
-              {number !== undefined && (
-                <span className={styles.answerLetter} aria-hidden="true">
-                  {LETTERS[index]}
-                </span>
-              )}
-              <input
-                type="radio"
-                name={`${uid}-correct`}
-                checked={answer.correct}
-                disabled={busy}
-                aria-label={t.isCorrect(index + 1)}
-                onChange={() => void actions.onMarkCorrect(answer.id)}
-              />
-              <input
-                className={styles.answerText}
-                aria-label={t.answer(index + 1, label)}
-                maxLength={200}
-                value={draft ?? answer.text}
-                onChange={(event) => setAnswerDrafts((all) => ({ ...all, [answer.id]: event.target.value }))}
-              />
-              <button
-                type="button"
-                className={formStyles.textButton}
-                disabled={!changed || busy}
-                aria-label={t.saveAnswer(index + 1, label)}
-                onClick={async () =>
-                  (await actions.onSaveAnswer(answer.id, draft.trim())) &&
-                  setAnswerDrafts(({ [answer.id]: _saved, ...rest }) => rest)
-                }
-              >
-                {messages.common.save}
-              </button>
-              <button
-                type="button"
-                className={formStyles.textButton}
-                disabled={busy || answer.correct || question.answers.length <= 2}
-                aria-label={t.deleteAnswer(index + 1, label)}
-                title={answer.correct ? t.markAnotherFirst : undefined}
-                onClick={() => void actions.onDeleteAnswer(answer.id)}
-              >
-                ✕
-              </button>
-            </li>
-          );
-        })}
+        {question.answers.map((answer, index) => (
+          <AnswerRow
+            key={answer.id}
+            answer={answer}
+            index={index}
+            label={label}
+            letter={number !== undefined ? LETTERS[index] : undefined}
+            group={`${uid}-correct`}
+            busy={busy}
+            deletable={!answer.correct && question.answers.length > 2}
+            onMarkCorrect={() => void actions.onMarkCorrect(answer.id)}
+            onSave={(value) => actions.onSaveAnswer(answer.id, value)}
+            onDelete={() => void actions.onDeleteAnswer(answer.id)}
+          />
+        ))}
       </ul>
 
       <form
@@ -258,6 +236,65 @@ function QuestionItem({ question, label, number, busy, ...actions }: QuestionIte
         </button>
       </form>
     </fieldset>
+  );
+}
+
+interface AnswerRowProps {
+  answer: AdminQuestion['answers'][number];
+  index: number;
+  /** Names the question in the labels. */
+  label: string;
+  /** In-person questions: A, B, C... */
+  letter?: string;
+  /** The radio group of the question's correct answer. */
+  group: string;
+  busy: boolean;
+  /** Not the correct one, and more than two answers left. */
+  deletable: boolean;
+  onMarkCorrect: () => void;
+  onSave: (text: string) => Promise<boolean>;
+  onDelete: () => void;
+}
+
+/** One answer: the correct mark, its text (saved by itself) and its delete button. */
+function AnswerRow({ answer, index, label, letter, group, busy, deletable, ...actions }: AnswerRowProps) {
+  const t = useMessages(adminMessages).quiz;
+  const text = useAutosave(answer.text, actions.onSave);
+  return (
+    <li className={`${styles.answer} ${answer.correct ? styles.correct : ''}`}>
+      {letter && (
+        <span className={styles.answerLetter} aria-hidden="true">
+          {letter}
+        </span>
+      )}
+      <input
+        type="radio"
+        name={group}
+        checked={answer.correct}
+        disabled={busy}
+        aria-label={t.isCorrect(index + 1)}
+        onChange={actions.onMarkCorrect}
+      />
+      <input
+        className={styles.answerText}
+        aria-label={t.answer(index + 1, label)}
+        maxLength={200}
+        value={text.value}
+        onChange={(event) => text.onChange(event.target.value)}
+        onBlur={text.onBlur}
+      />
+      <AutosaveNote status={text.status} empty={t.emptyAnswer} />
+      <button
+        type="button"
+        className={formStyles.textButton}
+        disabled={busy || !deletable}
+        aria-label={t.deleteAnswer(index + 1, label)}
+        title={answer.correct ? t.markAnotherFirst : undefined}
+        onClick={actions.onDelete}
+      >
+        ✕
+      </button>
+    </li>
   );
 }
 

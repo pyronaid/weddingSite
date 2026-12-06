@@ -81,6 +81,16 @@ export class PocketBaseAdminRepository implements AdminRepository {
     return this.call(`/answers/${encodeURIComponent(answerId)}`, 'DELETE');
   }
 
+  async getLettersHint(suit: Suit): Promise<string> {
+    const { text } = await this.call<{ text: string }>(`/suits/${encodeURIComponent(suit)}/hint`, 'GET');
+    return text;
+  }
+
+  async setLettersHint(suit: Suit, text: string): Promise<string> {
+    const saved = await this.call<{ text: string }>(`/suits/${encodeURIComponent(suit)}/hint`, 'PATCH', { text });
+    return saved.text;
+  }
+
   async getPeople(): Promise<AdminPerson[]> {
     const { people } = await this.call<{ people: AdminPerson[] }>('/guess/people', 'GET');
     return people;

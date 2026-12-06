@@ -142,6 +142,8 @@ export interface AdminSettings {
   signupCode: string;
   /** Code that makes the new account a super admin; empty: nobody can sign up as one. */
   superAdminSignupCode: string;
+  /** Guests can play the card game (organisers and super admins always can). */
+  gameEnabled: boolean;
 }
 
 /** Organisers' operations; every one is checked by the server (the suits of `admin_suits`, or a super admin). */
@@ -159,6 +161,10 @@ export interface AdminRepository {
   updateAnswer(answerId: string, changes: { text?: string; correct?: true }): Promise<AdminQuestion>;
   deleteAnswer(answerId: string): Promise<AdminQuestion>;
   getPeople(): Promise<AdminPerson[]>;
+  /** The letters hint of a suit (hearts, diamonds, clubs): '' when none. */
+  getLettersHint(suit: Suit): Promise<string>;
+  /** Stores it (empty: no hint); resolves with the text as stored. */
+  setLettersHint(suit: Suit, text: string): Promise<string>;
   addPerson(person: PersonFields): Promise<AdminPerson>;
   updatePerson(personId: string, person: PersonFields): Promise<AdminPerson>;
   /** Refused once the person was given to a player. */

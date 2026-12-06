@@ -11,6 +11,8 @@ export function toGameError(error: unknown): GameError {
   if (error instanceof GameError) return error;
   const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined;
   if (status === 0) return gameError('network', error);
+  // 423: the game is closed for now (not a session problem: no logout).
+  if (status === 423) return gameError('paused', error);
   if (status === 401 || status === 403) return gameError('unauthenticated', error);
   if (status === 404) return gameError('not_found', error);
   if (status === 400) {

@@ -7,6 +7,8 @@
  * writes only the fields it is meant to; the RSVPs are read only.
  *
  *   GET    /api/admin/suits/{suit}              cards with letter, riddle/solution (clubs), scenes (hearts)
+ *   GET    /api/admin/suits/{suit}/hint         {text}: the letters hint (hearts, diamonds, clubs)
+ *   PATCH  /api/admin/suits/{suit}/hint         {text} (empty: no hint)
  *   PATCH  /api/admin/cards/{cardId}            {letter?, riddle?, solution?}
  *   POST   /api/admin/cards/{cardId}/scenes     {text}       (numbered hearts)
  *   PATCH  /api/admin/scenes/{sceneId}          {text}
@@ -27,8 +29,8 @@
  *   GET    /api/admin/prints/riddles            clubs with the secret code of their poster (super admins)
  *   GET    /api/admin/prints/designs/{kind}     saved choices of a designer: logo, invitation, website (super admins)
  *   PUT    /api/admin/prints/designs/{kind}     {design}: saves them, last save wins (super admins)
- *   GET    /api/admin/settings                  {signupCode, superAdminSignupCode}
- *   PATCH  /api/admin/settings                  {signupCode?, superAdminSignupCode?}
+ *   GET    /api/admin/settings                  {signupCode, superAdminSignupCode, gameEnabled}
+ *   PATCH  /api/admin/settings                  {signupCode?, superAdminSignupCode?, gameEnabled?}
  */
 
 routerAdd(
@@ -38,6 +40,30 @@ routerAdd(
     const admin = require(`${__hooks}/lib/admin.js`);
     admin.requireSuitAdmin(e, e.request.pathValue('suit'));
     return e.json(200, { cards: admin.listSuit(e.app, e.request.pathValue('suit')) });
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'GET',
+  '/api/admin/suits/{suit}/hint',
+  (e) => {
+    const admin = require(`${__hooks}/lib/admin.js`);
+    const hints = require(`${__hooks}/lib/hints.js`);
+    admin.requireSuitAdmin(e, e.request.pathValue('suit'));
+    return e.json(200, { text: hints.getHint(e.app, e.request.pathValue('suit')) });
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'PATCH',
+  '/api/admin/suits/{suit}/hint',
+  (e) => {
+    const admin = require(`${__hooks}/lib/admin.js`);
+    const hints = require(`${__hooks}/lib/hints.js`);
+    admin.requireSuitAdmin(e, e.request.pathValue('suit'));
+    return e.json(200, { text: hints.setHint(e.app, e.request.pathValue('suit'), e.requestInfo().body.text) });
   },
   $apis.requireAuth('users'),
 );
@@ -92,11 +118,12 @@ routerAdd(
   '/api/admin/settings',
   (e) => {
     const admin = require(`${__hooks}/lib/admin.js`);
-    const { getSetting } = require(`${__hooks}/lib/settings.js`);
+    const { gameEnabled, getSetting } = require(`${__hooks}/lib/settings.js`);
     admin.requireSuperAdmin(e);
     return e.json(200, {
       signupCode: getSetting(e.app, 'signup_code', ''),
       superAdminSignupCode: getSetting(e.app, 'superadmin_signup_code', ''),
+      gameEnabled: gameEnabled(e.app),
     });
   },
   $apis.requireAuth('users'),
@@ -107,7 +134,7 @@ routerAdd(
   '/api/admin/settings',
   (e) => {
     const admin = require(`${__hooks}/lib/admin.js`);
-    const { checkSignupCodes, getSetting, setSetting } = require(`${__hooks}/lib/settings.js`);
+    const { checkSignupCodes, gameEnabled, getSetting, setSetting } = require(`${__hooks}/lib/settings.js`);
     admin.requireSuperAdmin(e);
 
     // Either code, or both: the one not sent stays as it is, and the pair is checked.
@@ -131,7 +158,9 @@ routerAdd(
     }
     setSetting(e.app, 'signup_code', signupCode);
     setSetting(e.app, 'superadmin_signup_code', superAdminSignupCode);
-    return e.json(200, { signupCode, superAdminSignupCode });
+    // Open or close the game for the guests (organisers and super admins can always play).
+    if (typeof body.gameEnabled === 'boolean') setSetting(e.app, 'game_enabled', body.gameEnabled ? 'true' : 'false');
+    return e.json(200, { signupCode, superAdminSignupCode, gameEnabled: gameEnabled(e.app) });
   },
   $apis.requireAuth('users'),
 );

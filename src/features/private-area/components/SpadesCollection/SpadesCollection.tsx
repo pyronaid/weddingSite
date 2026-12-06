@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { GameRepository, GuessStatus, Suit } from '../../../../services/game';
 import { useGameQuery } from '../../game/useGameQuery';
+import { usePlayStatus } from '../../game/usePlayStatus';
 import { GuessChallenge } from '../GuessChallenge/GuessChallenge';
 import { GuessPanel } from '../GuessPanel/GuessPanel';
 import { SuitCollection } from '../SuitCollection/SuitCollection';
@@ -17,11 +18,13 @@ export function SpadesCollection({ suit }: { suit: Suit }) {
   const [found, setFound] = useState<GuessStatus | null>(null);
   const status = found ?? (query.status === 'success' ? query.data : undefined);
   const { refresh } = query;
+  // The final guess is playing too: not while the game is closed for this user.
+  const play = usePlayStatus();
 
   return (
     <SuitCollection
       suit={suit}
-      afterRules={<GuessPanel status={status} onFound={setFound} />}
+      afterRules={play.canPlay ? <GuessPanel status={status} onFound={setFound} /> : null}
       renderCardAction={(card, refreshCards, cards) => {
         const previous = cards.find((other) => other.rank === card.rank - 1);
         return (

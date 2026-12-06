@@ -14,6 +14,7 @@ import {
   type PhotoDraw,
   type QuizAnswerResult,
   type QuizDraw,
+  type PlayStatus,
   type QuizStatus,
   type PlayingCard,
   type Riddle,
@@ -302,6 +303,28 @@ export class PocketBaseGameRepository implements GameRepository {
       const token = await this.pb.files.getToken();
       this.fileToken = { token, expiresAt: tokenExpiry(token), userId };
       return { token, expiresAt: this.fileToken.expiresAt };
+    } catch (error) {
+      throw toGameError(error);
+    }
+  }
+
+  async getLettersHint(suit: Suit): Promise<string | null> {
+    this.requireUserId();
+    try {
+      // The server sends the text only to users who completed the suit's numbered cards.
+      const data = await this.pb.send<{ hint: string | null }>(`/api/game/suits/${encodeURIComponent(suit)}/hint`, {
+        method: 'GET',
+      });
+      return data.hint || null;
+    } catch (error) {
+      throw toGameError(error);
+    }
+  }
+
+  async getPlayStatus(): Promise<PlayStatus> {
+    this.requireUserId();
+    try {
+      return await this.pb.send<PlayStatus>('/api/game/status', { method: 'GET' });
     } catch (error) {
       throw toGameError(error);
     }

@@ -2,7 +2,9 @@ import formStyles from '../../../components/Form/Form.module.css';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 import { SUITS } from '../../../services/game';
 import { SuitCard } from '../components/SuitCard/SuitCard';
+import { PausedNotice } from '../components/PausedNotice/PausedNotice';
 import { useGameProgress } from '../game/useGameProgress';
+import { usePlayStatus } from '../game/usePlayStatus';
 import { useMessages } from '../../../i18n';
 import { authMessages } from '../messages/auth';
 import { AreaLayout } from './AreaLayout';
@@ -17,6 +19,7 @@ export function DashboardPage() {
   useDocumentTitle(t.privateArea);
   const game = useGameProgress();
   const progress = game.status === 'success' ? game.data : undefined;
+  const play = usePlayStatus();
 
   return (
     <AreaLayout current="game">
@@ -26,6 +29,8 @@ export function DashboardPage() {
         <h3 id="collection-title" className={styles.sectionTitle}>
           {t.dashboard.collection}
         </h3>
+
+        <PausedNotice status={play} className={styles.sectionNotice} />
 
         {game.status === 'error' && (
           <div role="alert" className={`${formStyles.notice} ${formStyles.noticeError} ${styles.sectionNotice}`}>

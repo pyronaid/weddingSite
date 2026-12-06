@@ -49,4 +49,38 @@ function checkSignupCodes(signupCode, superAdminSignupCode) {
   return errors;
 }
 
-module.exports = { getSetting, setSetting, normalizeCode, checkSignupCodes, SUPERADMIN_CODE_MIN };
+/** Whether guests can play (app_settings `game_enabled`; missing: yes). */
+function gameEnabled(app) {
+  return getSetting(app, 'game_enabled', 'true') !== 'false';
+}
+
+/**
+ * Whether this user can play now: anyone while the game is open; while it is
+ * closed, only organisers and super admins (to test the cards).
+ */
+function canPlay(app, auth) {
+  if (gameEnabled(app)) return true;
+  if (!auth || auth.collection().name !== 'users') return false;
+  return auth.getBool('is_superadmin') || auth.getStringSlice('admin_suits').length > 0;
+}
+
+/**
+ * Stops a playing action while the game is closed for this user: 423 (Locked),
+ * not 403, which the site takes as an expired session.
+ */
+function requirePlaying(e) {
+  if (canPlay(e.app, e.auth)) return;
+  const { t } = require(`${__hooks}/lib/i18n.js`);
+  throw new ApiError(423, t(e.app, 'game_paused'), {});
+}
+
+module.exports = {
+  getSetting,
+  setSetting,
+  normalizeCode,
+  checkSignupCodes,
+  SUPERADMIN_CODE_MIN,
+  gameEnabled,
+  canPlay,
+  requirePlaying,
+};
