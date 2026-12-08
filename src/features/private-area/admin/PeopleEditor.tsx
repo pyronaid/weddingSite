@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import formStyles from '../../../components/Form/Form.module.css';
 import { toAdminError, type AdminPerson, type AdminRepository, type PersonFields } from '../../../services/admin';
 import { useMessages } from '../../../i18n';
-import { rankName } from '../../../services/game';
+import { GUESS_RANKS, rankName } from '../../../services/game';
 import { adminMessages } from '../messages/admin';
 import { useAdminRepository } from './AdminRepositoryContext';
 import { AutosaveNote } from './AutosaveNote';
@@ -11,15 +11,17 @@ import { useAutosave, type AutosaveStatus } from './useAutosave';
 import { moveItem, useReorder } from './useReorder';
 import styles from './admin.module.css';
 
-const RANKS = 13;
+/** One hint per spades card (Ace to 7, Jack, Queen, King): hint n belongs to GUESS_RANKS[n]. */
+const RANKS = GUESS_RANKS.length;
 const RANK_IDS = Array.from({ length: RANKS }, (_, id) => id);
+const hintCard = (index: number) => rankName(GUESS_RANKS[index]);
 const loadPeople = (repository: AdminRepository) => repository.getPeople();
 
 const fullName = (person: PersonFields) => `${person.firstName} ${person.lastName}`.trim();
 
 /**
  * The people of the "guess who" game (spades): each player is given one of
- * them at random, and each card reveals one of its 13 hints.
+ * them at random, and each spades card reveals one of its 10 hints.
  */
 export function PeopleEditor({ onChange }: { onChange?: (people: AdminPerson[]) => void } = {}) {
   const query = useAdminQuery(loadPeople);
@@ -135,7 +137,7 @@ interface PersonLayoutProps {
 
 /**
  * The fields of a person, shared by the new-person form and the editor of an
- * existing one: name, surname and the 13 hints, which can be dragged (or
+ * existing one: name, surname and the 10 hints, which can be dragged (or
  * moved with the arrow keys) to another card. The texts move, the cards stay:
  * the Ace's hint is always the first one.
  */
@@ -145,7 +147,7 @@ function PersonLayout({ name, surname, hintIds, renderHint, onMove, children }: 
   const t = useMessages(adminMessages).people;
   const { listRef, dragging, handleProps } = useReorder<HTMLOListElement>(hintIds.length, (from, to) => {
     onMove(from, to);
-    setAnnouncement(t.moved(rankName(to + 1)));
+    setAnnouncement(t.moved(hintCard(to)));
   });
 
   const nameField = (id: string, label: string, slot: FieldSlot) => (
@@ -178,12 +180,12 @@ function PersonLayout({ name, surname, hintIds, renderHint, onMove, children }: 
         {hintIds.map((id, index) => (
           <li key={id} className={`${styles.hintRow} ${dragging === index ? styles.dragging : ''}`}>
             <label htmlFor={`${uid}-hint-${id}`} className={styles.hintRank}>
-              {rankName(index + 1)}
+              {hintCard(index)}
             </label>
             <button
               type="button"
               className={styles.dragHandle}
-              aria-label={t.move(rankName(index + 1))}
+              aria-label={t.move(hintCard(index))}
               aria-describedby={`${uid}-reorder`}
               {...handleProps(index)}
             >
@@ -336,7 +338,7 @@ interface PersonEditorProps {
  * An existing person, saved as it is edited: each text once the typing stops
  * or the field is left (useAutosave), a moved hint at once.
  *
- * The server stores a person as a whole (name, surname and all 13 hints), so
+ * The server stores a person as a whole (name, surname and all 10 hints), so
  * every save sends all of it, as written here: the saves go out one at a time,
  * in order, so a slow answer never brings back an older version. A field left
  * empty is not saved (every person needs all of them).

@@ -19,7 +19,7 @@
  *   POST   /api/admin/questions/{questionId}/answers  {text, correct?}
  *   PATCH  /api/admin/answers/{answerId}        {text?, correct?}   (correct: true moves the mark here)
  *   DELETE /api/admin/answers/{answerId}
- *   GET    /api/admin/guess/people              the people to find (spades), with their 13 hints
+ *   GET    /api/admin/guess/people              the people to find (spades), with one hint per spades card (10)
  *   POST   /api/admin/guess/people              {firstName, lastName, hints: [13 texts]}
  *   PATCH  /api/admin/guess/people/{personId}   {firstName, lastName, hints: [13 texts]}
  *   DELETE /api/admin/guess/people/{personId}   (refused once given to a player)

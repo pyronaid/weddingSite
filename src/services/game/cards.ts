@@ -12,6 +12,25 @@ export const isFaceCard = (rank: Rank) => rank >= 11;
  */
 export const hasLetters = (suit: Suit) => suit !== 'spades';
 
+/**
+ * The spades ("guess who") deck: the 8, 9 and 10 are left out, so a person is
+ * found with 10 hints and the 7 is followed directly by the Jack. Must match
+ * the spades cards on the server (migration 1760400019).
+ */
+export const GUESS_RANKS: readonly Rank[] = [1, 2, 3, 4, 5, 6, 7, 11, 12, 13];
+
+/** The spades card before `rank` (the 7 before the Jack); undefined for the Ace. */
+export const previousGuessRank = (rank: Rank): Rank | undefined => {
+  const index = GUESS_RANKS.indexOf(rank);
+  return index > 0 ? GUESS_RANKS[index - 1] : undefined;
+};
+
+/** The spades card after `rank` (the Jack after the 7); undefined for the King. */
+export const nextGuessRank = (rank: Rank): Rank | undefined => {
+  const index = GUESS_RANKS.indexOf(rank);
+  return index >= 0 ? GUESS_RANKS[index + 1] : undefined;
+};
+
 /** "Ace", "6", "King" (in the site language). */
 export const rankName = (rank: Rank) => messagesOf(cardMessages).ranks[rank] ?? String(rank);
 

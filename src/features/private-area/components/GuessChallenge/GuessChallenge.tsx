@@ -3,7 +3,14 @@ import { Modal } from '../../../../components/Modal/Modal';
 import formStyles from '../../../../components/Form/Form.module.css';
 import { PhotoCheckError, preparePhoto } from '../../../../lib/preparePhoto';
 import { useMessages } from '../../../../i18n';
-import { cardName, rankName, toGameError, type GuessCard, type PlayingCard } from '../../../../services/game';
+import {
+  cardName,
+  nextGuessRank,
+  rankName,
+  toGameError,
+  type GuessCard,
+  type PlayingCard,
+} from '../../../../services/game';
 import { useGameRepository } from '../../game/GameRepositoryContext';
 import { gameMessages } from '../../messages/game';
 import { useAuth } from '../../useAuth';
@@ -185,7 +192,7 @@ export function GuessChallenge({ card, locked, onCollected }: GuessChallengeProp
                   {view.rank === KING
                     ? t.guess.nowGuess
                     : send.status === 'done'
-                      ? t.guess.unlocked(view.rank + 1)
+                      ? t.guess.unlocked(nextGuessRank(view.rank) ?? view.rank)
                       : t.guess.cannotChange}
                 </p>
                 {send.status === 'done' && (

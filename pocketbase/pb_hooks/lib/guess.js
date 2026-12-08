@@ -6,7 +6,6 @@ const { collect } = require(`${__hooks}/lib/collection.js`);
 const { t } = require(`${__hooks}/lib/i18n.js`);
 
 const GUESS_SUIT = 'spades';
-const RANKS = 13;
 // A real photo, even shrunk to 2048 px, weighs well over 10 KB.
 const MIN_PHOTO_BYTES = 10 * 1024;
 
@@ -41,11 +40,30 @@ function findAssignment(app, userId) {
   }
 }
 
-/** People with all their hints written: the only ones that can be drawn. */
+/**
+ * The ranks of the spades, in playing order. The deck decides: the spades
+ * have no 8, 9 and 10 (Ace to 7, then Jack, Queen, King), so the card
+ * before the Jack is the 7.
+ */
+function guessRanks(app) {
+  return app
+    .findRecordsByFilter('cards', 'suit = {:suit}', 'rank', 0, 0, { suit: GUESS_SUIT })
+    .map((card) => card.getInt('rank'));
+}
+
+/** The card before `rank` in playing order (0 for the first one). */
+function previousRank(ranks, rank) {
+  const index = ranks.indexOf(rank);
+  return index > 0 ? ranks[index - 1] : 0;
+}
+
+/** People with a hint written for every card: the only ones that can be drawn. */
 function playablePeople(app) {
+  const ranks = new Set(guessRanks(app));
   return app.findRecordsByFilter('guess_people', '', '', 0, 0).filter((person) => {
     const hints = app.findRecordsByFilter('guess_hints', 'person = {:person}', '', 0, 0, { person: person.id });
-    return hints.filter((hint) => hint.getString('text').trim()).length >= RANKS;
+    const written = new Set(hints.filter((hint) => hint.getString('text').trim()).map((hint) => hint.getInt('rank')));
+    return ranks.size > 0 && [...ranks].every((rank) => written.has(rank));
   });
 }
 
@@ -82,7 +100,7 @@ function ensureAssignment(app, auth) {
   return assignment;
 }
 
-/** The user's selfies of the spades, by card rank. */
+/** The user's selfies of the spades, by card rank, and the ranks in playing order. */
 function selfiesByRank(app, userId) {
   const cards = app.findRecordsByFilter('cards', 'suit = {:suit}', 'rank', 0, 0, { suit: GUESS_SUIT });
   const rankOf = Object.fromEntries(cards.map((card) => [card.id, card.getInt('rank')]));
@@ -92,7 +110,7 @@ function selfiesByRank(app, userId) {
     const rank = rankOf[selfie.getString('card')];
     if (rank) byRank[rank] = selfie;
   }
-  return { byRank, total: cards.length };
+  return { byRank, ranks: cards.map((card) => card.getInt('rank')), total: cards.length };
 }
 
 /** The selfie holding the photo: itself, or the one it confirmed. */
@@ -125,7 +143,11 @@ function photoView(app, selfie) {
   };
 }
 
-const isUnlocked = (rank, byRank) => rank === 1 || Boolean(byRank[rank - 1]);
+/** The first card is always open; any other once the card before it (in playing order) has its selfie. */
+const isUnlocked = (rank, byRank, ranks) => {
+  const previous = previousRank(ranks, rank);
+  return previous === 0 || Boolean(byRank[previous]);
+};
 
 /**
  * The hints of a card for the user: all of them from the Ace up to this card,
@@ -134,8 +156,8 @@ const isUnlocked = (rank, byRank) => rank === 1 || Boolean(byRank[rank - 1]);
  */
 function cardView(app, auth, card) {
   const rank = card.getInt('rank');
-  const { byRank } = selfiesByRank(app, auth.id);
-  if (!isUnlocked(rank, byRank)) return { locked: true, rank };
+  const { byRank, ranks } = selfiesByRank(app, auth.id);
+  if (!isUnlocked(rank, byRank, ranks)) return { locked: true, rank };
 
   const assignment = ensureAssignment(app, auth);
   const hints = app
@@ -143,10 +165,12 @@ function cardView(app, auth, card) {
       person: assignment.getString('person'),
       rank,
     })
+    // Only the ranks the deck has (no 8, 9, 10).
+    .filter((hint) => ranks.includes(hint.getInt('rank')))
     .map((hint) => ({ rank: hint.getInt('rank'), text: hint.getString('text') }));
 
   const own = byRank[rank];
-  const previous = rank > 1 ? byRank[rank - 1] : null;
+  const previous = byRank[previousRank(ranks, rank)] || null;
   return {
     locked: false,
     rank,
@@ -160,7 +184,7 @@ function cardView(app, auth, card) {
 function requireOpenCard(app, auth, card) {
   const rank = card.getInt('rank');
   const state = selfiesByRank(app, auth.id);
-  if (!isUnlocked(rank, state.byRank)) {
+  if (!isUnlocked(rank, state.byRank, state.ranks)) {
     throw new BadRequestError(t(app, 'guess_locked'));
   }
   if (!findAssignment(app, auth.id)) throw new BadRequestError(t(app, 'guess_open_first'));
@@ -196,10 +220,11 @@ function uploadSelfie(app, auth, card, files) {
 /** "Same person as before": the previous card's selfie counts for this one too. */
 function confirmPrevious(app, auth, card) {
   const rank = card.getInt('rank');
-  const { byRank } = requireOpenCard(app, auth, card);
+  const { byRank, ranks } = requireOpenCard(app, auth, card);
   if (byRank[rank]) return cardView(app, auth, card);
-  if (rank === 1) throw new BadRequestError(t(app, 'selfie_ace'));
-  const source = photoSelfie(app, byRank[rank - 1]);
+  const previous = previousRank(ranks, rank);
+  if (previous === 0) throw new BadRequestError(t(app, 'selfie_ace'));
+  const source = photoSelfie(app, byRank[previous]);
   saveSelfie(app, auth, card, (selfie) => selfie.set('same_as', source.id));
   return cardView(app, auth, card);
 }
@@ -250,4 +275,14 @@ function solve(app, userId, body) {
   return { correct, name: correct ? fullName(person) : null };
 }
 
-module.exports = { findGuessCard, cardView, uploadSelfie, confirmPrevious, status, solve, normalizeName, RANKS };
+module.exports = {
+  findGuessCard,
+  cardView,
+  uploadSelfie,
+  confirmPrevious,
+  status,
+  solve,
+  normalizeName,
+  guessRanks,
+  previousRank,
+};

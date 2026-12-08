@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { GameRepository, GuessStatus, Suit } from '../../../../services/game';
+import { previousGuessRank, type GameRepository, type GuessStatus, type Suit } from '../../../../services/game';
 import { useGameQuery } from '../../game/useGameQuery';
 import { usePlayStatus } from '../../game/usePlayStatus';
 import { GuessChallenge } from '../GuessChallenge/GuessChallenge';
@@ -28,11 +28,13 @@ export function SpadesCollection({ suit }: { suit: Suit }) {
       renderCardAction={(card, refreshCards, cards, canPlay) => {
         // Closed game: no card can be opened.
         if (!canPlay) return null;
-        const previous = cards.find((other) => other.rank === card.rank - 1);
+        // The order skips the 8, 9 and 10: the Jack waits for the 7.
+        const previousRank = previousGuessRank(card.rank);
+        const previous = cards.find((other) => other.rank === previousRank);
         return (
           <GuessChallenge
             card={card}
-            locked={card.rank > 1 && !previous?.collected}
+            locked={previousRank !== undefined && !previous?.collected}
             onCollected={() => {
               refreshCards();
               // The first selfie means the person is drawn; the last one opens the guess.

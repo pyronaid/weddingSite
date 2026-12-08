@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Dictionary } from '../../../i18n';
-import { cardName, type Rank, type Suit } from '../../../services/game';
+import { cardName, previousGuessRank, type Rank, type Suit } from '../../../services/game';
 
 /**
  * Italian articles before a card name: "l'Asso", "l'8", "la Donna", "il Re".
@@ -114,11 +114,12 @@ const en = {
   guess: {
     trigger: (locked: boolean, collected: boolean, rank: Rank) =>
       locked
-        ? `Hint of the ${cardName(rank, 'spades')}: locked until you collect the ${cardName(rank - 1, 'spades')}`
+        ? `Hint of the ${cardName(rank, 'spades')}: locked until you collect the ${cardName(previousGuessRank(rank) ?? rank, 'spades')}`
         : `${collected ? 'Hints and selfie' : 'Hint'} of the ${cardName(rank, 'spades')}`,
     title: (name: string) => `Guess who · ${name}`,
     loading: 'Reading the hints…',
-    locked: (rank: Rank) => `This card is still locked: send the selfie of the ${cardName(rank - 1, 'spades')} first.`,
+    locked: (rank: Rank) =>
+      `This card is still locked: send the selfie of the ${cardName(previousGuessRank(rank) ?? rank, 'spades')} first.`,
     hintsTitle: (count: number) => (count === 1 ? 'The hint' : `The ${count} hints so far`),
     newBadge: 'new',
     allYours: 'All the spades are yours! 🎉',
@@ -148,7 +149,7 @@ const en = {
         🎉 You found <strong>{name}</strong>! The spades are complete.
       </>
     ),
-    collectAll: 'Collect all 13 spades, then write the name and surname of the person you think it is.',
+    collectAll: 'Collect all 10 spades, then write the name and surname of the person you think it is.',
     openAce: 'Open the Ace to read the first hint about the person you have to find.',
     question: 'All the spades are yours: who is the person behind the hints?',
     name: (count: number) => `Name (${count} letters)`,
@@ -319,11 +320,12 @@ export const gameMessages: Dictionary<typeof en> = {
     guess: {
       trigger: (locked, collected, rank) =>
         locked
-          ? `Indizio ${itOfThe(rank, 'spades')}: bloccato finché non raccogli ${itThe(rank - 1, 'spades')}`
+          ? `Indizio ${itOfThe(rank, 'spades')}: bloccato finché non raccogli ${itThe(previousGuessRank(rank) ?? rank, 'spades')}`
           : `${collected ? 'Indizi e selfie' : 'Indizio'} ${itOfThe(rank, 'spades')}`,
       title: (name) => `Indovina chi · ${name}`,
       loading: 'Sto leggendo gli indizi…',
-      locked: (rank) => `Questa carta è ancora bloccata: prima invia il selfie ${itOfThe(rank - 1, 'spades')}.`,
+      locked: (rank) =>
+        `Questa carta è ancora bloccata: prima invia il selfie ${itOfThe(previousGuessRank(rank) ?? rank, 'spades')}.`,
       hintsTitle: (count) => (count === 1 ? 'L’indizio' : `I ${count} indizi finora`),
       newBadge: 'nuovo',
       allYours: 'Tutte le picche sono tue! 🎉',
@@ -356,7 +358,7 @@ export const gameMessages: Dictionary<typeof en> = {
           🎉 Hai trovato <strong>{name}</strong>! Le picche sono complete.
         </>
       ),
-      collectAll: 'Raccogli tutte le 13 picche, poi scrivi nome e cognome della persona che pensi sia.',
+      collectAll: 'Raccogli tutte le 10 picche, poi scrivi nome e cognome della persona che pensi sia.',
       openAce: 'Apri l’Asso per leggere il primo indizio sulla persona che devi trovare.',
       question: 'Tutte le picche sono tue: chi è la persona dietro gli indizi?',
       name: (count) => `Nome (${count} lettere)`,

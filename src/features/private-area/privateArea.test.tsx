@@ -4,6 +4,8 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { AuthError, type AuthService, type AuthUser } from '../../services/auth';
 import {
   GameError,
+  GUESS_RANKS,
+  previousGuessRank,
   toGameError,
   type GameProgress,
   type GalleryPhoto,
@@ -75,17 +77,20 @@ function createFakeAuth(overrides: Partial<AuthService> = {}) {
 const progress: GameProgress = {
   hearts: { collected: 3, total: 13 },
   diamonds: { collected: 0, total: 13 },
-  spades: { collected: 13, total: 13, found: false },
+  spades: { collected: 10, total: 10, found: false },
   clubs: { collected: 1, total: 13 },
 };
 
 const LETTERS = 'WEDDINGFUN';
-/** All the cards of a suit; the 6 (letter "N") and the King are collected. */
+const ALL_RANKS = Array.from({ length: 13 }, (_, i) => i + 1);
+/**
+ * All the cards of a suit (the spades have no 8, 9 and 10, like on the
+ * server); the 6 (letter "N") and the King are collected.
+ */
 const suitCards = (suit: Suit): PlayingCard[] =>
-  Array.from({ length: 13 }, (_, i) => {
-    const rank = i + 1;
+  (suit === 'spades' ? GUESS_RANKS : ALL_RANKS).map((rank) => {
     const collected = rank === 6 || rank === 13;
-    return { id: `${suit}${rank}`, suit, rank, collected, letter: collected && rank <= 10 ? LETTERS[i] : null };
+    return { id: `${suit}${rank}`, suit, rank, collected, letter: collected && rank <= 10 ? LETTERS[rank - 1] : null };
   });
 const clubs = suitCards('clubs');
 
@@ -109,21 +114,25 @@ const quizQuestion = (id: string) => ({
 });
 
 const guessStatus: GuessStatus = { assigned: true, complete: false, found: false, name: null, lengths: null };
+/** The hints up to the card of `rank`: one per spades card, so the 7 is followed by the Jack. */
 const spadesHints = (rank: number) =>
-  Array.from({ length: rank }, (_, i) => ({ rank: i + 1, text: `Hint ${i + 1} about your person` }));
+  GUESS_RANKS.filter((hintRank) => hintRank <= rank).map((hintRank, i) => ({
+    rank: hintRank,
+    text: `Hint ${i + 1} about your person`,
+  }));
 /** A spades card without a selfie yet; from the 2 on, the previous card's selfie can be confirmed. */
 const openGuessCard = (rank: number): GuessCard => ({
   locked: false,
   rank,
   hints: spadesHints(rank),
   selfie: null,
-  previous: rank > 1 ? { url: 'http://pb/previous.jpg', takenFor: rank - 1 } : null,
+  previous: rank > 1 ? { url: 'http://pb/previous.jpg', takenFor: previousGuessRank(rank)! } : null,
 });
 const collectedGuessCard = (rank: number, reused: boolean): GuessCard => ({
   locked: false,
   rank,
   hints: spadesHints(rank),
-  selfie: { url: 'http://pb/selfie.jpg', takenFor: reused ? rank - 1 : rank, reused },
+  selfie: { url: 'http://pb/selfie.jpg', takenFor: reused ? previousGuessRank(rank)! : rank, reused },
   previous: null,
 });
 
@@ -203,7 +212,7 @@ const adminPeople: AdminPerson[] = [
     id: 'p1',
     firstName: 'Giulia',
     lastName: 'Bianchi',
-    hints: Array.from({ length: 13 }, (_, i) => `Giulia hint ${i + 1}`),
+    hints: Array.from({ length: 10 }, (_, i) => `Giulia hint ${i + 1}`),
     assigned: 2,
     found: 1,
   },
@@ -211,7 +220,7 @@ const adminPeople: AdminPerson[] = [
     id: 'p2',
     firstName: 'Mario',
     lastName: 'Rossi',
-    hints: Array.from({ length: 13 }, (_, i) => `Mario hint ${i + 1}`),
+    hints: Array.from({ length: 10 }, (_, i) => `Mario hint ${i + 1}`),
     assigned: 0,
     found: 0,
   },
@@ -402,7 +411,7 @@ describe('private area', () => {
       const hearts = await screen.findByRole('link', { name: 'Hearts: 3 of 13 cards collected' });
       expect(hearts).toHaveTextContent('3/13');
       expect(screen.getByRole('link', { name: 'Diamonds: 0 of 13 cards collected' })).toBeInTheDocument();
-      const spades = screen.getByRole('link', { name: 'Spades: 13 of 13 cards collected, person not found yet' });
+      const spades = screen.getByRole('link', { name: 'Spades: 10 of 10 cards collected, person not found yet' });
       expect(spades).toHaveTextContent('Person not found');
       expect(screen.getByRole('link', { name: 'Clubs: 1 of 13 cards collected' })).toBeInTheDocument();
 
@@ -914,7 +923,7 @@ describe('private area', () => {
       it('has no letters nor secret phrase: a collected spade shows a star', async () => {
         renderArea(await loggedIn(), '/area/suits/spades');
         const list = await screen.findByRole('list', { name: 'Spades cards' });
-        expect(within(list).getAllByRole('listitem')).toHaveLength(13);
+        expect(within(list).getAllByRole('listitem')).toHaveLength(10);
         expect(screen.queryByText(/secret phrase/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/letters found/)).not.toBeInTheDocument();
 
@@ -934,7 +943,8 @@ describe('private area', () => {
         expect(rules).toHaveTextContent(/Same person as before/);
         expect(rules).toHaveTextContent(/name and surname/i);
         expect(rules).not.toHaveTextContent(/name of the Jack|name of the Queen/i);
-        expect(await screen.findByRole('region', { name: 'Guess who' })).toHaveTextContent(/collect all 13 spades/i);
+        expect(await screen.findByRole('region', { name: 'Guess who' })).toHaveTextContent(/collect all 10 spades/i);
+        expect(rules).toHaveTextContent(/no 8, 9 and 10, so the Jack comes right after the 7/);
       });
 
       it('unlocks the cards in order: the next one needs the selfie of the previous card', async () => {
@@ -944,6 +954,54 @@ describe('private area', () => {
         expect(
           screen.getByRole('button', { name: 'Hint of the 5 of spades: locked until you collect the 4 of spades' }),
         ).toBeDisabled();
+      });
+
+      /** The spades up to the card of rank `last` are collected. */
+      const spadesUpTo = (last: number) =>
+        createFakeGame({
+          getSuitCards: vi.fn(async (suit: Suit) =>
+            suitCards(suit).map((card) => ({ ...card, collected: card.rank <= last, letter: null })),
+          ),
+        });
+
+      it('has no 8, 9 and 10: the Jack waits for the 7, whose selfie unlocks it', async () => {
+        const game = spadesUpTo(6);
+        game.getGuessCard = vi.fn(async () => openGuessCard(7));
+        renderArea(await loggedIn(), '/area/suits/spades', game);
+        const user = userEvent.setup();
+        expect(
+          await screen.findByRole('button', {
+            name: 'Hint of the Jack of spades: locked until you collect the 7 of spades',
+          }),
+        ).toBeDisabled();
+
+        await user.click(screen.getByRole('button', { name: 'Hint of the 7 of spades' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Guess who · 7 of spades' });
+        await user.click(await within(dialog).findByRole('button', { name: 'Same person as before' }));
+        expect(await within(dialog).findByText(/the Jack of spades is unlocked/i)).toBeInTheDocument();
+      });
+
+      it('gives the Jack the hints of the Ace to the 7 plus its own, and the selfie of the 7 as the previous one', async () => {
+        const game = spadesUpTo(7);
+        game.getGuessCard = vi.fn(async () => openGuessCard(11));
+        renderArea(await loggedIn(), '/area/suits/spades', game);
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Hint of the Jack of spades' }));
+
+        const dialog = await screen.findByRole('dialog', { name: 'Guess who · Jack of spades' });
+        const hints = within(await within(dialog).findByRole('region', { name: 'The 8 hints so far' })).getAllByRole(
+          'listitem',
+        );
+        expect(hints.map((hint) => hint.textContent?.replace(/Hint.*/, ''))).toEqual([
+          'Ace',
+          '2',
+          '3',
+          '4',
+          '5',
+          '6',
+          '7',
+          'Jack',
+        ]);
+        expect(within(dialog).getByRole('img', { name: 'Your selfie for the 7 of spades' })).toBeInTheDocument();
       });
 
       it('shows every hint so far and confirms the previous selfie for the same person', async () => {
@@ -1034,10 +1092,10 @@ describe('private area', () => {
 
       it('marks the spades as found on the dashboard', async () => {
         const game = createFakeGame({
-          getProgress: vi.fn(async () => ({ ...progress, spades: { collected: 13, total: 13, found: true } })),
+          getProgress: vi.fn(async () => ({ ...progress, spades: { collected: 10, total: 10, found: true } })),
         });
         renderArea(await loggedIn(), '/area', game);
-        const spades = await screen.findByRole('link', { name: 'Spades: 13 of 13 cards collected, person found' });
+        const spades = await screen.findByRole('link', { name: 'Spades: 10 of 10 cards collected, person found' });
         expect(spades).toHaveTextContent('Person found ✓');
       });
     });
@@ -1637,19 +1695,21 @@ describe('private area', () => {
       expect(within(giulia).getByRole('button', { name: 'Move the hint of the 3' })).toHaveFocus();
       expect(within(giulia).getByText('Hint moved to the 3.')).toBeInTheDocument();
 
-      // Pointer: drag the King's hint up to the Jack (rows are 40 px high).
+      // Pointer: drag the King's hint up to the Jack (rows are 40 px high; no 8, 9 and 10).
       const rows = within(giulia).getAllByRole('listitem');
       rows.forEach((row, index) => {
         row.getBoundingClientRect = () => ({ top: index * 40, height: 40, bottom: index * 40 + 40 }) as DOMRect;
       });
       const king = within(giulia).getByRole('button', { name: 'Move the hint of the King' });
-      fireEvent.pointerDown(king, { button: 0, pointerId: 1, clientY: 500 });
-      fireEvent.pointerMove(king, { pointerId: 1, clientY: 455 }); // past the Queen's middle (460)
-      fireEvent.pointerMove(king, { pointerId: 1, clientY: 415 }); // past the Jack's middle (420)
+      fireEvent.pointerDown(king, { button: 0, pointerId: 1, clientY: 380 });
+      fireEvent.pointerMove(king, { pointerId: 1, clientY: 335 }); // past the Queen's middle (340)
+      fireEvent.pointerMove(king, { pointerId: 1, clientY: 295 }); // past the Jack's middle (300)
       fireEvent.pointerUp(king, { pointerId: 1 });
-      expect(hintOf('Jack')).toHaveValue('Giulia hint 13');
-      expect(hintOf('Queen')).toHaveValue('Giulia hint 11');
-      expect(hintOf('King')).toHaveValue('Giulia hint 12');
+      expect(within(giulia).queryByLabelText('8')).not.toBeInTheDocument();
+      expect(hintOf('7')).toHaveValue('Giulia hint 7');
+      expect(hintOf('Jack')).toHaveValue('Giulia hint 10');
+      expect(hintOf('Queen')).toHaveValue('Giulia hint 8');
+      expect(hintOf('King')).toHaveValue('Giulia hint 9');
 
       // Every move is saved at once, in order: the last save has the final order.
       const hints = adminPeople[0].hints;
@@ -1657,7 +1717,7 @@ describe('private area', () => {
         expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
           firstName: 'Giulia',
           lastName: 'Bianchi',
-          hints: [hints[1], hints[2], hints[0], ...hints.slice(3, 10), hints[12], hints[10], hints[11]],
+          hints: [hints[1], hints[2], hints[0], ...hints.slice(3, 7), hints[9], hints[7], hints[8]],
         }),
       );
       expect(admin.updatePerson).toHaveBeenCalledTimes(4);
@@ -1692,13 +1752,13 @@ describe('private area', () => {
       expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
         firstName: 'Giuliana',
         lastName: 'Bianchi',
-        hints: [...adminPeople[0].hints.slice(0, 12), `${adminPeople[0].hints[12]}!`],
+        hints: [...adminPeople[0].hints.slice(0, 9), `${adminPeople[0].hints[9]}!`],
       });
       await act(async () => answers[1]());
       expect(await within(section).findByText('Giuliana Bianchi')).toBeInTheDocument();
     });
 
-    it('edits the people of the spades guess who, with their 13 hints', async () => {
+    it('edits the people of the spades guess who, with their 10 hints', async () => {
       const admin = createFakeAdmin();
       renderArea(await loggedInAdmin(), '/area/admin/spades', createFakeGame(), admin);
       const user = userEvent.setup();
@@ -1725,7 +1785,7 @@ describe('private area', () => {
           expect(admin.updatePerson).toHaveBeenCalledWith('p1', {
             firstName: 'Giulia',
             lastName: 'Bianchi',
-            hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
+            hints: [...adminPeople[0].hints.slice(0, 9), 'Was born in winter'],
           }),
         { timeout: 3000 },
       );
@@ -1740,7 +1800,7 @@ describe('private area', () => {
         expect(admin.updatePerson).toHaveBeenLastCalledWith('p1', {
           firstName: 'Giulia',
           lastName: 'Verdi',
-          hints: [...adminPeople[0].hints.slice(0, 12), 'Was born in winter'],
+          hints: [...adminPeople[0].hints.slice(0, 9), 'Was born in winter'],
         }),
       );
       expect(await within(section).findByText('Giulia Verdi')).toBeInTheDocument();
@@ -1755,21 +1815,22 @@ describe('private area', () => {
       await waitFor(() => expect(within(section).queryByText('Mario Rossi')).not.toBeInTheDocument());
       expect(admin.updatePerson).toHaveBeenCalledTimes(calls);
 
-      // A new person needs the name, the surname and all 13 hints.
+      // A new person needs the name, the surname and all 10 hints (no 8, 9 and 10).
       const added = within(section).getByText('+ Add a person').closest('details')!;
       await user.click(within(added).getByText('+ Add a person'));
       const add = within(added).getByRole('button', { name: 'Add person' });
       await user.type(within(added).getByLabelText('Name'), 'Luca');
       await user.type(within(added).getByLabelText('Surname'), 'Neri');
       expect(add).toBeDisabled();
-      for (const [index, label] of ['Ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Jack', 'Queen', 'King'].entries()) {
+      expect(within(added).queryByLabelText('8')).not.toBeInTheDocument();
+      for (const [index, label] of ['Ace', '2', '3', '4', '5', '6', '7', 'Jack', 'Queen', 'King'].entries()) {
         await user.type(within(added).getByLabelText(label), `Luca hint ${index + 1}`);
       }
       await user.click(add);
       expect(admin.addPerson).toHaveBeenCalledWith({
         firstName: 'Luca',
         lastName: 'Neri',
-        hints: Array.from({ length: 13 }, (_, i) => `Luca hint ${i + 1}`),
+        hints: Array.from({ length: 10 }, (_, i) => `Luca hint ${i + 1}`),
       });
       expect(await within(section).findByText('Luca Neri')).toBeInTheDocument();
     });
