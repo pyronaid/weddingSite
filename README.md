@@ -321,7 +321,7 @@ How it is stored and loaded:
 Everything the backend needs is in code, so a fresh instance is ready on first start:
 
 - **Migrations** (`pocketbase/pb_migrations/`), applied automatically at start:
-  - `rsvps` collection: **anyone can create**; list/view/update/delete are superuser-only. It has field constraints (lengths, guests 0–10).
+  - `rsvps` collection: **anyone can create**; list/view/update/delete are superuser-only. It has field constraints (lengths, guests 0–3: the same maximum as `RSVP_MAX_GUESTS` in `src/config/wedding.ts`, the number of people the RSVP form offers).
   - `users` hardening: only verified users can log in, minimum password length 8, users cannot delete their own account through the API.
   - `cards`: the 52-card deck (`suit` + `rank` 1–13, unique together), seeded by the migration. Logged-in users can read it, only superusers can change it.
     It also has hidden `letter`, `code`, `riddle` and `solution` fields (see the card game above). Codes are random, unique and generated automatically.
