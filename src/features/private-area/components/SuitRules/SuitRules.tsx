@@ -59,7 +59,7 @@ const en: Rules = {
       <>
         Press <span aria-hidden="true">🔍</span> under a card to read its hint, then find a guest who matches it and{' '}
         <strong>take a selfie with them</strong>: uploading it collects the card and unlocks the next one. The cards
-        unlock in order, from the Ace to the King.
+        unlock in order, from the Ace to the King: there are no 8, 9 and 10, so the Jack comes right after the 7.
       </>,
       'Every card adds a new hint and keeps showing the previous ones: look for someone who matches all of them together.',
       <>
@@ -68,7 +68,7 @@ const en: Rules = {
         cannot be changed.
       </>,
       <>
-        With all 13 cards collected, write the <strong>name and surname</strong> of the person you think it is: the
+        With all 10 cards collected, write the <strong>name and surname</strong> of the person you think it is: the
         spades are complete only when you guess right (you can try again as many times as you need).
       </>,
       <>
@@ -140,7 +140,8 @@ const RULES: Dictionary<Rules> = {
         <>
           Premi <span aria-hidden="true">🔍</span> sotto una carta per leggere il suo indizio, poi trova un invitato che
           corrisponda e <strong>fatti un selfie con lui o lei</strong>: caricarlo raccoglie la carta e sblocca la
-          successiva. Le carte si sbloccano in ordine, dall’Asso al Re.
+          successiva. Le carte si sbloccano in ordine, dall’Asso al Re: non ci sono l’8, il 9 e il 10, quindi dopo il 7
+          viene subito il Fante.
         </>,
         'Ogni carta aggiunge un nuovo indizio e continua a mostrare i precedenti: cerca qualcuno che li rispetti tutti insieme.',
         <>
@@ -149,8 +150,8 @@ const RULES: Dictionary<Rules> = {
           qualcuno che corrisponda. Una volta inviato, il selfie di una carta non si può cambiare.
         </>,
         <>
-          Raccolte tutte le 13 carte, scrivi <strong>nome e cognome</strong> della persona che pensi sia: le picche
-          sono complete solo quando indovini (puoi riprovare tutte le volte che vuoi).
+          Raccolte tutte le 10 carte, scrivi <strong>nome e cognome</strong> della persona che pensi sia: le picche sono
+          complete solo quando indovini (puoi riprovare tutte le volte che vuoi).
         </>,
         <>
           <strong>I selfie di chi rivendica la vittoria</strong> verranno controllati con gli indizi delle loro carte:

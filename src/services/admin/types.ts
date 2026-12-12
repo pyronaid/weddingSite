@@ -50,7 +50,7 @@ export interface AdminCardChanges {
 export interface PersonFields {
   firstName: string;
   lastName: string;
-  /** 13 hints, one per card: index 0 is the Ace's, 12 the King's. */
+  /** 10 hints, one per spades card (no 8, 9, 10): index 0 is the Ace's, 6 the 7's, 7 the Jack's, 9 the King's. */
   hints: string[];
 }
 

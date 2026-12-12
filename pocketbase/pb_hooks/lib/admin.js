@@ -285,14 +285,17 @@ function deleteAnswer(app, answerId) {
 
 // ---- Guess who (spades) ----
 
-const GUESS_RANKS = 13;
+/** The spades in playing order (Ace to 7, Jack, Queen, King): one hint each. */
+const guessRanks = (app) => require(`${__hooks}/lib/guess.js`).guessRanks(app);
 
+/** A person with one hint per spades card, in playing order (index 0: the Ace's). */
 function personView(app, person) {
-  const hints = Array(GUESS_RANKS).fill('');
+  const ranks = guessRanks(app);
+  const byRank = {};
   for (const hint of app.findRecordsByFilter('guess_hints', 'person = {:person}', 'rank', 0, 0, { person: person.id })) {
-    const rank = hint.getInt('rank');
-    if (rank >= 1 && rank <= GUESS_RANKS) hints[rank - 1] = hint.getString('text');
+    byRank[hint.getInt('rank')] = hint.getString('text');
   }
+  const hints = ranks.map((rank) => byRank[rank] || '');
   const assignments = app.findRecordsByFilter('guess_assignments', 'person = {:person}', '', 0, 0, { person: person.id });
   return {
     id: person.id,
@@ -308,13 +311,14 @@ function listPeople(app) {
   return app.findRecordsByFilter('guess_people', '', 'created', 0, 0).map((person) => personView(app, person));
 }
 
-/** Name, surname and all 13 hints are required: a player may be given anyone. */
+/** Name, surname and one hint per spades card are required: a player may be given anyone. */
 function personFields(app, body) {
+  const ranks = guessRanks(app);
   const hints = Array.isArray(body.hints) ? body.hints.map(cleanText) : [];
-  const fields = { firstName: cleanText(body.firstName), lastName: cleanText(body.lastName), hints };
+  const fields = { firstName: cleanText(body.firstName), lastName: cleanText(body.lastName), hints, ranks };
   if (!fields.firstName || !fields.lastName) throw new BadRequestError(t(app, 'person_name'));
-  if (hints.length !== GUESS_RANKS || hints.some((hint) => !hint)) {
-    throw new BadRequestError(t(app, 'person_hints', { count: GUESS_RANKS }));
+  if (hints.length !== ranks.length || hints.some((hint) => !hint)) {
+    throw new BadRequestError(t(app, 'person_hints', { count: ranks.length }));
   }
   return fields;
 }
@@ -331,14 +335,18 @@ function savePerson(app, person, fields) {
     for (const hint of txApp.findRecordsByFilter('guess_hints', 'person = {:person}', '', 0, 0, { person: record.id })) {
       existing[hint.getInt('rank')] = hint;
     }
+    // The hints follow the cards' playing order: the 8th hint is the Jack's.
     fields.hints.forEach((text, index) => {
-      const rank = index + 1;
+      const rank = fields.ranks[index];
       const hint = existing[rank] || new Record(txApp.findCollectionByNameOrId('guess_hints'));
+      delete existing[rank];
       hint.set('person', record.id);
       hint.set('rank', rank);
       hint.set('text', text);
       saveOrBadRequest(txApp, hint);
     });
+    // Hints of ranks the deck no longer has are not kept.
+    for (const leftover of Object.values(existing)) txApp.delete(leftover);
     id = record.id;
   });
   return personView(app, app.findRecordById('guess_people', id));

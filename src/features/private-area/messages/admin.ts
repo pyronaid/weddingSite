@@ -161,7 +161,7 @@ const en = {
     move: (rank: string) => `Move the hint of the ${rank}`,
     moved: (rank: string) => `Hint moved to the ${rank}.`,
     hintPlaceholder: 'e.g. “Wears glasses or contact lenses”',
-    incomplete: 'Write the name, the surname and all the 13 hints to save.',
+    incomplete: 'Write the name, the surname and all the 10 hints to save.',
     autosaved: 'Changes are saved as you type; a field left empty is not saved (every person needs all of them).',
   },
   signupCode: {
@@ -346,7 +346,7 @@ export const adminMessages: Dictionary<typeof en> = {
       move: (rank) => `Sposta l'indizio di: ${rank}`,
       moved: (rank) => `Indizio spostato su: ${rank}.`,
       hintPlaceholder: 'es. “Porta gli occhiali o le lenti a contatto”',
-      incomplete: 'Scrivi il nome, il cognome e tutti i 13 indizi per salvare.',
+      incomplete: 'Scrivi il nome, il cognome e tutti i 10 indizi per salvare.',
       autosaved:
         'Le modifiche vengono salvate mentre scrivi; un campo lasciato vuoto non viene salvato (ogni persona li richiede tutti).',
     },
