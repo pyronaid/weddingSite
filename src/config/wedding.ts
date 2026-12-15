@@ -9,8 +9,8 @@ import { DEFAULT_PALETTE } from '../theme/palette';
  * The default pictures live in /public/images.
  */
 
-/** Most guests an RSVP can bring (also enforced by PocketBase). */
-export const RSVP_MAX_GUESTS = 5;
+/** Most guests an RSVP can bring (also enforced by PocketBase: the `guests` field max, migration 1760400020). */
+export const RSVP_MAX_GUESTS = 3;
 
 const photo = (name: string, alt = ''): Photo => ({ src: `/images/${name}`, alt });
 

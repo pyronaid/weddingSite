@@ -14,7 +14,8 @@
  * below make sure a photo is present and collect the card.
  *
  * Free wedding photos (no card) are created with the records API too
- * (createRule: only for oneself, photo only) and deleted by their owner.
+ * (createRule: only for oneself, photo only), only while the game is open,
+ * and deleted by their owner (at any time).
  */
 
 routerAdd(
@@ -41,11 +42,13 @@ onRecordUpdateRequest((e) => {
   e.next();
 }, 'photo_submissions');
 
-// A free wedding photo (no card: the createRule refuses anything else). Not a
-// move of the game, so allowed even while the game is closed. The name shown
-// in the gallery is the uploader's, set here.
+// A free wedding photo (no card: the createRule refuses anything else). Adding
+// photos follows the game: refused (423) while it is closed for this user, like
+// a move of the game (organisers can still add them). The name shown in the
+// gallery is the uploader's, set here.
 onRecordCreateRequest((e) => {
   if (e.hasSuperuserAuth()) return e.next();
+  require(`${__hooks}/lib/settings.js`).requirePlaying(e);
   const photos = require(`${__hooks}/lib/photos.js`);
   const { t } = require(`${__hooks}/lib/i18n.js`);
   photos.requireRealPhoto(e.app, e.record);

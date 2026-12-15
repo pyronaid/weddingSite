@@ -197,6 +197,7 @@ const en = {
     removeQuestion: 'Delete this photo from the gallery? Everyone will stop seeing it.',
     upload: {
       trigger: 'Add your photos 📷',
+      paused: 'The game is paused: you can look at the photos, but new ones can be added only once it opens again.',
       title: 'Add your wedding photos',
       intro: 'Share your photos of the day: everyone will see them in the gallery, with your name.',
       choose: 'Take or choose photos',
@@ -405,6 +406,8 @@ export const gameMessages: Dictionary<typeof en> = {
       removeQuestion: 'Eliminare questa foto dalla galleria? Nessuno la vedrà più.',
       upload: {
         trigger: 'Aggiungi le tue foto 📷',
+        paused:
+          'Il gioco è in pausa: puoi guardare le foto, ma se ne potranno aggiungere di nuove solo quando riaprirà.',
         title: 'Aggiungi le tue foto del matrimonio',
         intro: 'Condividi le tue foto della giornata: tutti le vedranno nella galleria, con il tuo nome.',
         choose: 'Scatta o scegli le foto',

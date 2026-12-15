@@ -5,6 +5,7 @@ import { useMessages } from '../../../../i18n';
 import { PhotoCheckError, preparePhoto } from '../../../../lib/preparePhoto';
 import { toGameError, type GalleryPhoto } from '../../../../services/game';
 import { useGameRepository } from '../../game/GameRepositoryContext';
+import { usePlayStatus } from '../../game/usePlayStatus';
 import { gameMessages } from '../../messages/game';
 import { useAuth } from '../../useAuth';
 import styles from './WeddingPhotoUpload.module.css';
@@ -31,12 +32,18 @@ interface WeddingPhotoUploadProps {
  * phone (preparePhoto: smaller upload, no GPS metadata) and sent one at a
  * time, so a weak connection at the venue is not flooded and a refused photo
  * does not stop the others.
+ *
+ * Adding photos follows the card game: while it is closed for this user the
+ * button is disabled, with a note (the server refuses the upload anyway).
+ * Organisers and super admins can still add them, as they can still play.
  */
 export function WeddingPhotoUpload({ onAdded }: WeddingPhotoUploadProps) {
   const t = useMessages(gameMessages).gallery.upload;
   const repository = useGameRepository();
   const { auth } = useAuth();
   const inputId = useId();
+  const closedNoteId = useId();
+  const { canPlay } = usePlayStatus();
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
@@ -104,10 +111,22 @@ export function WeddingPhotoUpload({ onAdded }: WeddingPhotoUploadProps) {
 
   return (
     <>
-      <button type="button" className={`${formStyles.submit} ${styles.trigger}`} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={`${formStyles.submit} ${styles.trigger}`}
+        onClick={() => setOpen(true)}
+        disabled={!canPlay}
+        aria-describedby={canPlay ? undefined : closedNoteId}
+      >
         {t.trigger}
       </button>
+      {!canPlay && (
+        <p id={closedNoteId} className={`${styles.muted} ${styles.closed}`}>
+          {t.paused}
+        </p>
+      )}
 
+      {/* Closed while open: the modal stays (the server refuses the upload with its message). */}
       <Modal open={open} onClose={close} title={t.title}>
         <form className={styles.form} onSubmit={submit}>
           <p className={styles.muted}>{t.intro}</p>

@@ -5,6 +5,12 @@
   padding-inline: 1.6rem;
 }
 
+/* "Adding photos opens with the game", under the disabled button. */
+.closed {
+  justify-self: center;
+  text-align: center;
+}
+
 .form {
   display: grid;
   gap: 0.85rem;

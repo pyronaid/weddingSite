@@ -675,6 +675,17 @@ describe('private area', () => {
         expect(game.getQuizQuestion).not.toHaveBeenCalled();
       });
 
+      it('shows the gallery but does not let the guests add photos', async () => {
+        const game = createFakeGame({ getPlayStatus: vi.fn(async () => closed) });
+        renderArea(await loggedIn(), '/area/gallery', game);
+        const add = screen.getByRole('button', { name: 'Add your photos 📷' });
+        await waitFor(() => expect(add).toBeDisabled());
+        expect(add).toHaveAccessibleDescription(/new ones can be added only once it opens again/);
+        await userEvent.setup().click(add);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(game.addWeddingPhoto).not.toHaveBeenCalled();
+      });
+
       it('hides the final guess of the spades too', async () => {
         const game = createFakeGame({
           getPlayStatus: vi.fn(async () => closed),
